@@ -1,6 +1,22 @@
-# 高智能方程式Geo　｜　港島北街道賽
+# 高智能方程式Geo　｜　港島北街道賽　v1.1
 
 在天后起步，穿過銅鑼灣及灣仔，從金鐘轉入海濱，沿龍和道返回維園一帶。每圈約 7.25 公里，你將與五位電腦車手同場比賽。遊戲使用繁體中文，適合手機橫向、平板和電腦。
+
+## iPhone 全螢幕遊玩
+
+**建議從主畫面開啟遊戲**。請先用 Safari 打開已發布的遊戲網址。從聊天視窗或「檔案」預覽 HTML 時，可能無法使用主畫面功能。
+
+1. 在 Safari 點一下「分享」。如找不到，先按網址旁的「頁面選單」，再選「分享」。
+2. 選擇「加至主畫面」。如有「開啟為網頁 App」選項，將它開啟，按「加入」。不同 iOS 版本的文字可能略有分別。
+3. 回到 iPhone 主畫面，點按「方程式Geo」圖示，再將手機橫放。遊戲會獨立開啟，隱藏 Safari 網址列。iOS 的系統指示和手勢區仍由手機管理。
+
+想留在 Safari 玩，可按「頁面選單」選「隱藏工具列」。部分版本需先點「更多」。如找不到「加至主畫面」，可在分享選單底部的「編輯動作」加入。
+
+封面右上角和暫停選單均有「全螢幕」按鈕。瀏覽器支援即時切換時，點一下即可開啟或退出全螢幕。如 iPhone 未能直接切換，會顯示以上教學。由主畫面開啟的遊戲會顯示「全螢幕已開啟」。
+
+**雙指操作**　比賽時可持續按住油門並左右拖動搖桿。手指分開、靠攏或連按時，遊戲會攔截網頁的縮放手勢。車房仍可用兩指放大縮小車模。iPhone「輔助使用」的系統放大功能由 iOS 管理。
+
+[Apple 香港的主畫面使用說明](https://support.apple.com/zh-hk/guide/iphone/iphea86e5236/ios)　·　[Safari 工具列設定](https://support.apple.com/zh-hk/guide/iphone/iphb3100d149/ios)
 
 ## 立即開始
 
@@ -14,12 +30,21 @@
 
 ## 上載至 GitHub Pages
 
-1. 建立或開啟一個供遊戲使用的 GitHub 儲存庫。解壓後把 **`index.html`** 上載至 `main` 分支的最外層，提交變更。只需此檔即可遊玩。如想同時保留可修改的原始碼，可上載本套件的全部內容，保留資料夾結構。
+已發布上一版的玩家，只需更新下表四個檔案並提交，原有 Pages 設定可以沿用。四個檔案放在同一目錄，保留原檔名。
+
+| 檔案 | 功能 |
+| --- | --- |
+| `index.html` | 遊戲主頁，內含車模、賽道、音效及觸控修正 |
+| `manifest.webmanifest` | 從主畫面開啟遊戲時的顯示模式、名稱、方向及啟動路徑 |
+| `apple-touch-icon.png` | iPhone 主畫面圖示 |
+| `geo-512.png` | 高解像度 App 圖示 |
+
+1. 首次發布時，建立或開啟一個供遊戲使用的 GitHub 儲存庫。把以上四個檔案一起上載至 `main` 分支的最外層，提交變更。如想保留可修改的原始碼，也可上載本套件的全部內容。
 2. 進入儲存庫的 **Settings → Pages**。
 3. 在 **Build and deployment → Source** 選 **Deploy from a branch**，再選 **main** 和 **/ (root)**，按 **Save**。如使用其他分支，請選已放入遊戲主頁的分支。
 4. 部署完成後，按 **Visit site**。請分享這個網頁網址。上載的 ZIP 壓縮檔本身無法當作網頁遊玩。
 
-更新遊戲時，以新版本的 `index.html` 取代舊檔並提交。詳見 [GitHub Pages 官方說明](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)。
+如原有的主畫面捷徑仍開啟一般 Safari 分頁，請在 Safari 重新載入新版網頁，再從「分享」選單新增網頁 App。詳見 [GitHub Pages 官方說明](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)。
 
 ## 操作
 
@@ -70,11 +95,12 @@ npm test
 npm run build
 ```
 
-最後一個指令會重新產生根目錄的 `index.html`。建置後可用瀏覽器直接打開，亦可在本機以 `python -m http.server 8000` 測試。
+最後一個指令會重新產生根目錄的 `index.html` 及獨立的 `Formula-Geo-HK.html`。GitHub 版會讀取同目錄的網頁 App 設定與圖示，單檔版把圖示嵌入網頁。建置後可用瀏覽器直接打開，亦可在本機以 `python -m http.server 8000` 測試。
 
 | 檔案 | 用途 |
 | --- | --- |
 | `src/shell.html`、`src/style.css` | 繁體中文介面、版面及觸控區域 |
+| `src/mobile.js` | 多點觸控、可用畫面尺寸、全螢幕及 iPhone 啟動教學 |
 | `src/app.js` | 操作、流程、計時、紀錄及分享 |
 | `src/race.js` | 每秒 120 次固定步長的車輛運算、碰撞、對手、計圈和排名 |
 | `src/vehicle/`、`src/garage.js` | 三部車的程式幾何、金屬材質、機件活動、追車鏡頭和車房 |

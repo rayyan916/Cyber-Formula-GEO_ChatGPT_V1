@@ -1,3 +1,4 @@
+import { reserveGestures, raceKey, fitScreen, setupFullscreen } from './mobile.js';
 import { renderer } from './garage.js';
 import { photo, software } from './lite.js';
 import {
@@ -162,23 +163,9 @@ tap('closeHelp', () => ($('manual').hidden = true));
 $('manual').addEventListener('click', (e) => {
   if (e.target === $('manual')) $('manual').hidden = true;
 });
-tap('full', async () => {
-  try {
-    if (document.fullscreenElement || document.webkitFullscreenElement) {
-      await (document.exitFullscreen?.() || document.webkitExitFullscreen?.());
-      return;
-    }
-    let el = document.documentElement,
-      fn = el.requestFullscreen || el.webkitRequestFullscreen;
-    if (!fn) throw Error();
-    await fn.call(el);
-    try {
-      await screen.orientation.lock('landscape');
-    } catch {}
-  } catch {
-    say('此瀏覽器未能全螢幕顯示，請橫置裝置。');
-  }
-});
+setupFullscreen($, say);
+const driving = () => stage === 'race' && !busy && !paused && $('screenHelp').hidden;
+reserveGestures(driving);
 function nameCount() {
   put('amount', $('name').value.length + ' / 16');
   $('name').setCustomValidity('');
@@ -399,9 +386,9 @@ function boost() {
   const d = game.player;
   if (!game.ignite()) banner(d.cd > 0 ? '升壓渦冷卻中' : '需達 220 km/h 才可啟動', 1);
 }
-tap('mode', mode);
-tap('boost', boost);
-tap('pauseBtn', pauseRace);
+raceKey($('mode'), mode, driving);
+raceKey($('boost'), boost, driving);
+raceKey($('pauseBtn'), pauseRace, driving);
 tap('resume', resumeRace);
 const qualityName = ['畫質自動', '畫質流暢', '畫質精細'];
 function updateQuality() {
@@ -431,12 +418,14 @@ function resumeRace() {
   $('pause').hidden = true;
 }
 window.addEventListener('blur', pauseRace);
+window.addEventListener('pagehide', pauseRace);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pauseRace();
 });
 const pad = $('joystick'),
   pin = $('thumb');
 let joystickID = null;
+const pedals = { gas: new Set(), brake: new Set() };
 function clearInput() {
   keys.clear();
   viewPts.clear();
@@ -444,7 +433,10 @@ function clearInput() {
   joystickID = null;
   pin.style.transform = '';
   pointer.gas = pointer.brake = false;
-  for (let k of ['gas', 'brake']) $(k).classList.remove('held');
+  for (let k of ['gas', 'brake']) {
+    pedals[k].clear();
+    $(k).classList.remove('held');
+  }
   input.steer = 0;
   input.throttle = input.brake = false;
 }
@@ -455,7 +447,8 @@ function setAxis(e) {
   pin.style.transform = 'translateX(' + pointer.steer * 64 + '%)';
 }
 pad.onpointerdown = (e) => {
-  if (joystickID != null) return;
+  if (!driving() || joystickID != null) return;
+  e.preventDefault();
   joystickID = e.pointerId;
   pad.setPointerCapture(joystickID);
   setAxis(e);
@@ -474,15 +467,18 @@ for (let event of ['pointerup', 'pointercancel', 'lostpointercapture'])
 for (let key of ['gas', 'brake']) {
   let el = $(key);
   el.onpointerdown = (e) => {
+    if (!driving()) return;
     el.setPointerCapture(e.pointerId);
+    pedals[key].add(e.pointerId);
     pointer[key] = true;
     el.classList.add('held');
     e.preventDefault();
   };
   for (let ev of ['pointerup', 'pointercancel', 'lostpointercapture'])
-    el.addEventListener(ev, () => {
-      pointer[key] = false;
-      el.classList.remove('held');
+    el.addEventListener(ev, (e) => {
+      pedals[key].delete(e.pointerId);
+      pointer[key] = pedals[key].size > 0;
+      el.classList.toggle('held', pointer[key]);
     });
 }
 $('ui').addEventListener('contextmenu', (e) => {
@@ -649,7 +645,7 @@ function animate(now) {
   const raw = Math.max(0, (now - last) * 0.001);
   last = now;
   if (stage === 'garage') {
-    if (spin && $('manual').hidden) {
+    if (spin && $('manual').hidden && $('screenHelp').hidden) {
       state.az += Math.min(0.1, raw) * 28;
       dirty = true;
     }
@@ -719,7 +715,7 @@ function animate(now) {
   hud();
   motor(d, input.throttle);
 }
-window.addEventListener('resize', () => {
+fitScreen(() => {
   dirty = true;
   if (stage === 'track') course($('map'));
   if (stage === 'race' && paused) track.draw(game);
