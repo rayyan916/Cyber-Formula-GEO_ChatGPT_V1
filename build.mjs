@@ -55,5 +55,27 @@ const output = read('src/shell.html')
   .replace('/*STYLE*/', () => css)
   .replace('/*GAME*/', () => js.replace(/<\/script/gi, '<\\/script'))
   .replace('</head>', () => '<script id="licences" type="text/plain">' + lic + '</script></head>');
-fs.writeFileSync('index.html', output);
+// A normal manifest and PNGs go next to the GitHub Pages entry point.
+// The portable version also works if renamed or hosted on its own.
+const manifest = JSON.parse(read('manifest.webmanifest'));
+const icon = 'data:image/png;base64,' + fs.readFileSync('apple-touch-icon.png').toString('base64');
+const siteMeta =
+  '<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">\n<link rel="manifest" href="./manifest.webmanifest">';
+const portableMeta =
+  '<link rel="apple-touch-icon" sizes="180x180" href="' +
+  icon +
+  '">' +
+  '<script>(()=>{if(!/^https?:$/.test(location.protocol))return;const m=' +
+  JSON.stringify({ ...manifest, icons: [] }) +
+  ';m.icons=[{src:document.querySelector(\'link[rel="apple-touch-icon"]\').href,sizes:"180x180",type:"image/png"}];' +
+  'm.start_url=m.id=location.origin+location.pathname;m.scope=new URL("./",location.href).href;' +
+  'const link=document.createElement("link");link.rel="manifest";link.href="data:application/manifest+json;charset=utf-8,"+encodeURIComponent(JSON.stringify(m));document.head.appendChild(link)})();</script>';
+fs.writeFileSync(
+  'index.html',
+  output.replace('<!--APP_META-->', () => siteMeta),
+);
+fs.writeFileSync(
+  'Formula-Geo-HK.html',
+  output.replace('<!--APP_META-->', () => portableMeta),
+);
 console.log('Single-page game:', (output.length / 1048576).toFixed(2), 'MiB');
