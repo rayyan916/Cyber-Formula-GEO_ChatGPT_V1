@@ -27,7 +27,7 @@ export function canvasTex(w, h, fn) {
   m.wrapS = m.wrapT = T.RepeatWrapping;
   return m;
 }
-class Batch {
+export class Batch {
   constructor() {
     this.p = [];
     this.c = [];

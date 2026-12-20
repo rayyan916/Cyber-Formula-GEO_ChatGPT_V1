@@ -1,9 +1,9 @@
-import { hk, L, point, street, wrap } from './race.js';
+import { hk, L, point, street, wrap, venue, clamp } from './race.js';
 const route = hk.center;
 const start = point(0),
   tau = Math.PI * 2;
 let pinned = null;
-export function course(canvas) {
+function hkMap(canvas) {
   const d = Math.min(devicePixelRatio || 1, 2.2),
     W = (canvas.width = Math.round(canvas.clientWidth * d)),
     H = (canvas.height = Math.round(canvas.clientHeight * d));
@@ -156,7 +156,7 @@ export function course(canvas) {
       c.fillRect(ax + (i - 2) * sw * 0.45, ay + (j - 2) * sw * 0.45, sw * 0.45, sw * 0.45);
     }
 }
-export function miniMap(canvas, race) {
+function hkMini(canvas, race) {
   const c = canvas.getContext('2d'),
     X = (x) => x * 0.142 + 7,
     Y = (y) => y * 0.142 + 111;
@@ -183,6 +183,242 @@ export function miniMap(canvas, race) {
     c.fill();
     c.lineWidth = me ? 4 : 3;
     c.strokeStyle = me ? '#fff' : '#061735';
+    c.stroke();
+  }
+}
+
+let selectedPin = null,
+  previous = null,
+  miniBG = null;
+function bounds(p) {
+  const xs = p.map((q) => q[0]),
+    zs = p.map((q) => q[1]);
+  return { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...zs), b: Math.max(...zs) };
+}
+export function course(canvas) {
+  const v = venue;
+  if (previous !== v) {
+    previous = v;
+    selectedPin = pinned = miniBG = null;
+    const link = document.getElementById('streetLink');
+    link.textContent = '輕按路線選街景';
+    link.removeAttribute('href');
+    document.getElementById('pin').hidden = true;
+  }
+  if (v.id === 'hk') return hkMap(canvas);
+  const a = v.data,
+    d = Math.min(devicePixelRatio || 1, 2.2),
+    W = (canvas.width = Math.round(canvas.clientWidth * d)),
+    H = (canvas.height = Math.round(canvas.clientHeight * d));
+  if (!W || !H) return;
+  const c = canvas.getContext('2d'),
+    top = document.getElementById('courses').getBoundingClientRect().height * d;
+  const { l, r, t, b } = bounds(a.center),
+    scale = Math.min((W * 0.8) / (r - l), (H * 0.79 - top) / (b - t));
+  const X = (x) => W / 2 + (x - (l + r) / 2) * scale,
+    Y = (z) => H * 0.47 + top * 0.51 + (z - (t + b) / 2) * scale,
+    S = Math.max(0.8, Math.min(W / 413, H / 275));
+  const grad = c.createLinearGradient(0, 0, W, H);
+  grad.addColorStop(0, v.open ? '#102f37' : '#0b203b');
+  grad.addColorStop(1, '#071426');
+  c.fillStyle = grad;
+  c.fillRect(0, 0, W, H);
+  function lines(rows, col, fill = false) {
+    c.beginPath();
+    for (const p of rows) {
+      c.moveTo(X(p[0]), Y(p[1]));
+      for (let k = 2; k < p.length; k += 2) c.lineTo(X(p[k]), Y(p[k + 1]));
+      if (fill) c.closePath();
+    }
+    if (fill) {
+      c.fillStyle = col;
+      c.fill();
+    } else {
+      c.lineWidth = Math.max(0.44, S * 0.55);
+      c.strokeStyle = col;
+      c.stroke();
+    }
+  }
+  if (v.open) {
+    const [mx, mz, n, k, step, h] = a.terrain;
+    for (let j = 0; j < k; j++)
+      for (let i = 0; i < n; i++) {
+        const y = h[j * n + i],
+          m = clamp((h[j * n + i - 1] - y) / 55, -1, 1);
+        c.fillStyle = 'rgba(88,172,142,' + (0.09 + 0.126 * m + 0.018 * Math.floor(y / 130)) + ')';
+        c.fillRect(X(mx + i * step), Y(mz + j * step), step * scale + 1, step * scale + 1);
+      }
+    lines([a.lake.flat()], '#0b3956', true);
+  } else lines(a.land, '#112641', true);
+  lines(a.roads, '#88b0c82f');
+  lines(a.water, '#193653', true);
+  c.lineJoin = 'round';
+  c.lineCap = 'round';
+  c.beginPath();
+  for (const [x, z] of a.center) c.lineTo(X(x), Y(z));
+  if (!v.open) c.closePath();
+  for (const [color, w] of [
+    ['#041127', 7],
+    ['#ffeede', 4.6],
+    ['#ff632e', 2.8],
+  ]) {
+    c.strokeStyle = color;
+    c.lineWidth = w * S;
+    c.stroke();
+  }
+  function name(t, x, y, col = '#e6f5ff') {
+    c.textBaseline = 'middle';
+    c.textAlign = 'center';
+    c.font = 'bold ' + Math.round(11.6 * S) + 'px Han,sans-serif';
+    c.strokeStyle = '#061222';
+    c.lineWidth = S * 3;
+    c.strokeText(t, x, y);
+    c.fillStyle = col;
+    c.fillText(t, x, y);
+  }
+  function label(m, t, ax, ay, color) {
+    const p = point(m);
+    name(t, X(p.x) + S * ax, Y(p.z) + S * ay, color);
+  }
+  if (v.open) {
+    label(0, '箱根湯本', -15, -16);
+    label(4210, '大平台', 11, 19);
+    label(6300, '宮之下', -31, -8);
+    label(8700, '小涌谷', -36, 0);
+    label(a.summit, '874 m', 31, 1, '#ffd18c');
+    label(L, '蘆之湖', -31, 4, '#9ae2ff');
+  } else {
+    label(0, '台場', -2, 17);
+    label(1550, '芝浦', -27, 0);
+    label(4390, '銀座', -23, 3);
+    label(7620, '箱崎', 1, -14);
+    label(11310, '深川', 27, 0);
+    label(13100, '辰巳', 28, 2);
+    label(15430, '有明', 7, 14);
+    name('東京灣', X(310), Y(730), '#7db4dc');
+    name('彩虹大橋', X(-1420), Y(1750), '#a8e9ff');
+  }
+  for (let s = 0; s < L; s += L / 7) {
+    const p = point(s);
+    c.save();
+    c.translate(X(p.x), Y(p.z));
+    c.rotate(Math.atan2(p.fz, p.fx));
+    c.scale(S, S);
+    c.fillStyle = '#fff';
+    c.strokeStyle = '#cd471e';
+    c.lineWidth = 0.9;
+    c.beginPath();
+    c.moveTo(4, 0);
+    c.lineTo(-3, -3);
+    c.lineTo(-1.9, 0);
+    c.lineTo(-3, 3);
+    c.closePath();
+    c.fill();
+    c.stroke();
+    c.restore();
+  }
+  for (let z of v.open ? [0, L] : [0]) {
+    const q = point(z),
+      x = X(q.x),
+      y = Y(q.z);
+    c.fillStyle = '#ff6939';
+    c.beginPath();
+    c.arc(x, y, 6 * S, 0, tau);
+    c.fill();
+    c.fillStyle = '#fff';
+    c.beginPath();
+    c.arc(x, y, 4.4 * S, 0, tau);
+    c.fill();
+    if (!v.open || z === L)
+      for (let i = -2; i < 2; i++)
+        for (let j = -2; j < 2; j++)
+          if ((i + j) % 2 === 0) {
+            c.fillStyle = '#020819';
+            c.fillRect(x + S * i * 1.5, y + S * j * 1.5, 1.5 * S, 1.5 * S);
+          }
+  }
+  function mark(m) {
+    const q = point(m),
+      link = document.getElementById('streetLink'),
+      el = document.getElementById('pin'),
+      lat = a.origin[1] + q.z / a.scale[1],
+      lon = a.origin[0] + q.x / a.scale[0];
+    el.hidden = false;
+    el.style.left = (X(q.x) / W) * 100 + '%';
+    el.style.top = (Y(q.z) / H) * 100 + '%';
+    link.textContent = street(m)[1] + '街景 ↗';
+    link.href =
+      'https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=' +
+      lat.toFixed(6) +
+      '%2C' +
+      lon.toFixed(6) +
+      '&heading=' +
+      Math.round((360 + (Math.atan2(q.fx, -q.fz) * 180) / Math.PI) % 360);
+  }
+  if (selectedPin !== null) mark(selectedPin);
+  canvas.onclick = (e) => {
+    const b = canvas.getBoundingClientRect(),
+      x = ((e.clientX - b.x) * W) / b.width,
+      z = ((e.clientY - b.y) * H) / b.height;
+    let min = Infinity;
+    for (let m = 0; m < L; m += 4) {
+      const q = point(m),
+        dist = (X(q.x) - x) ** 2 + (Y(q.z) - z) ** 2;
+      if (dist < min) {
+        min = dist;
+        selectedPin = m;
+      }
+    }
+    mark(selectedPin);
+  };
+}
+export function miniMap(canvas, race) {
+  if (venue.id === 'hk') {
+    if (canvas.width !== 520 || canvas.height !== 174) {
+      canvas.width = 520;
+      canvas.height = 174;
+    }
+    return hkMini(canvas, race);
+  }
+  const c = canvas.getContext('2d');
+  if (!miniBG || miniBG.id !== venue.id) {
+    const w = (canvas.width = 360),
+      h = (canvas.height = 160),
+      img = document.createElement('canvas');
+    img.width = w;
+    img.height = h;
+    const g = img.getContext('2d'),
+      p = venue.data.center,
+      f = bounds(p);
+    const X = (x) => 16 + ((x - f.l) / (f.r - f.l)) * (w - 32),
+      Y = (z) => 14 + ((z - f.t) / (f.b - f.t)) * (h - 28);
+    g.lineJoin = 'round';
+    g.beginPath();
+    for (const [x, z] of p) g.lineTo(X(x), Y(z));
+    if (!venue.open) g.closePath();
+    g.strokeStyle = '#000b1e';
+    g.lineWidth = 10;
+    g.stroke();
+    g.strokeStyle = '#c6deed';
+    g.lineWidth = 5;
+    g.stroke();
+    const end = point(L);
+    g.fillStyle = '#ffe5ac';
+    g.fillRect(X(end.x) - 5, Y(end.z) - 6, 10, 12);
+    miniBG = { id: venue.id, img, X, Y };
+  }
+  const { img, X, Y } = miniBG;
+  c.clearRect(0, 0, 360, 160);
+  c.drawImage(img, 0, 0);
+  for (const a of race.all) {
+    const p = point(a.s),
+      me = a === race.player;
+    c.fillStyle = me ? '#fb561d' : '#75e9ff';
+    c.strokeStyle = me ? 'white' : '#021027';
+    c.lineWidth = me ? 3 : 1.5;
+    c.beginPath();
+    c.arc(X(p.x), Y(p.z), me ? 9 : 5.2, 0, tau);
+    c.fill();
     c.stroke();
   }
 }
