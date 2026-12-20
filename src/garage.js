@@ -1,15 +1,21 @@
 import * as T from 'three';
+import { exhaust } from './exhaust.js';
 import { createAsurada } from './vehicle/asurada.js';
+import { createAKF } from './vehicle/akf.js';
+import { createOgre } from './vehicle/ogre.js';
+import akfShade from './vehicle/akf.gz';
+import ogreShade from './vehicle/ogre.gz';
 import { rival } from './vehicle/rivals.js';
 import { indexModel } from './vehicle/pack.js';
 import { shade } from './vehicle/shading.js';
 import { loadFonts } from './vehicle/load-fonts.js';
 import { studio } from './vehicle/studio.js';
 import { fitCamera, silhouette } from './vehicle/camera.js';
-import { point, L, wrap, clamp, mix } from './race.js';
+import { japan } from './japan.js';
+import { point, L, wrap, clamp, mix, venue, gap } from './race.js';
 import { world, canvasTex, loadTextures } from './world.js';
 const pi = Math.PI;
-const scale = [0.825, 0.894, 0.92],
+const scale = [0.825, 0.894, 0.92, 0.835, 0.85],
   pipes = [
     [0.538, 1.023, -2.65],
     [0.482, 0.544, -2.62],
@@ -17,10 +23,16 @@ const scale = [0.825, 0.894, 0.92],
   ];
 const V = (x, y, z) => new T.Vector3(x, y, z);
 export async function makeCar(id) {
-  const car = id ? rival(id) : createAsurada();
-  if (!id) await shade(car.model);
+  const car = id === 3 ? createAKF() : id === 4 ? createOgre() : id ? rival(id) : createAsurada();
+  if (!id || id >= 3)
+    await shade(car.model, id === 3 ? akfShade : id === 4 ? ogreShade : undefined);
   indexModel(car.model);
   car.hull = silhouette(car.model);
+  if (id >= 3) {
+    car.animate({ extension: 1, spiral: 1 });
+    car.openHull = silhouette(car.model);
+    car.animate();
+  }
   car.id = id;
   return car;
 }
@@ -58,7 +70,14 @@ function lightweight(source, coarse) {
         continue;
       }
       const mat = obj.material;
-      if (mat.map || mat.transparent || mat === m.stop || mat === m.led || mat === m.jet) {
+      if (
+        mat.map ||
+        mat.transparent ||
+        mat === m.stop ||
+        mat === m.led ||
+        mat === m.jet ||
+        mat === m.lamp
+      ) {
         if (coarse && mat.map) continue;
         let o = new T.Mesh(obj.geometry, mat);
         dst.add(o);
@@ -135,38 +154,30 @@ function flameMap() {
     c.fillRect(-1, -1, 2, 2);
   });
 }
-function entry(source, lod, player, shadeMap, flame, slot) {
+function entry(source, lod, player, shadeMap, flame) {
   const root = new T.Group(),
     parent = new T.Group(),
     id = source.id;
   root.add(parent);
   parent.scale.setScalar(scale[id]);
-  let shell = player ? lod.body : lod.body.clone();
+  // Each AI now has a different chassis. The full LOD and the AI LOD
+  // each have one rig, even when the player chooses the same chassis.
+  const shell = lod.body;
   parent.add(shell);
   // Cars with the same chassis share meshes but have independent rear lights and paint.
   const lamps = player
     ? source.materials
-    : { stop: source.materials.stop.clone(), jet: source.materials.jet.clone() };
+    : {
+        stop: source.materials.stop.clone(),
+        jet: source.materials.jet.clone(),
+        lamp: source.materials.lamp?.clone(),
+      };
   if (!player)
     shell.traverse((o) => {
       if (!o.isMesh) return;
       if (o.material === source.materials.stop) o.material = lamps.stop;
       if (o.material === source.materials.jet) o.material = lamps.jet;
-      if ((slot !== 3 && slot !== 4) || !o.material.vertexColors || !o.geometry.attributes.color)
-        return;
-      const paint = o.geometry.attributes.color.clone();
-      for (let j = 0; j < paint.count; j++) {
-        const r = paint.getX(j),
-          g = paint.getY(j),
-          b = paint.getZ(j);
-        if (r > 0.027 && r > 3.8 * g && r > 1.58 * b) {
-          if (slot === 3) paint.setXYZ(j, g * 0.72, r * 0.79, r * 0.68);
-          else paint.setXYZ(j, r * 1.38, 0.45 * r + g, 0.035 * r);
-        }
-      }
-      const panel = o.geometry.clone();
-      panel.setAttribute('color', paint);
-      o.geometry = panel;
+      if (source.materials.lamp && o.material === source.materials.lamp) o.material = lamps.lamp;
     });
   const shadow = new T.Mesh(
     new T.PlaneGeometry(4.46, 6.46),
@@ -182,39 +193,7 @@ function entry(source, lod, player, shadeMap, flame, slot) {
   shadow.position.y = 0.054;
   shadow.renderOrder = 1;
   root.add(shadow);
-  const jet = new T.Group();
-  parent.add(jet);
-  const mat = new T.MeshBasicMaterial({
-    transparent: true,
-    map: flame,
-    blending: T.AdditiveBlending,
-    depthWrite: false,
-    side: T.DoubleSide,
-    toneMapped: false,
-  });
-  for (let j of [-1, 1]) {
-    const [x, y, z] = pipes[id],
-      light = new T.Sprite(
-        new T.SpriteMaterial({
-          map: flame,
-          transparent: true,
-          blending: T.AdditiveBlending,
-          depthWrite: false,
-          toneMapped: false,
-        }),
-      );
-    light.scale.set(1.33, 1.23, 1);
-    light.position.set(j * x, y, z - 0.31);
-    jet.add(light);
-    for (let v of [0, 1, 2]) {
-      let quad = new T.Mesh(new T.PlaneGeometry(1.11, 4.4), mat);
-      quad.position.set(x * j, y, z - 1.67);
-      quad.rotation.order = 'ZXY';
-      quad.rotation.x = -pi / 2;
-      quad.rotation.z = (v * pi) / 3;
-      jet.add(quad);
-    }
-  }
+  const flameUpdate = exhaust(parent, source, lod.rig, flame, pipes[id]);
   return {
     root,
     update(d, near, clock) {
@@ -232,30 +211,28 @@ function entry(source, lod, player, shadeMap, flame, slot) {
         -clamp(p.k * d.v * d.v * 0.00093 + d.steer * 0.028, -0.06, 0.06),
         'YXZ',
       );
-      jet.visible = d.ext > 0.03;
-      if (jet.visible) {
-        jet.scale.z = 0.996 + d.ext * 0.04 + 0.018 * Math.cos(clock * 109);
-        mat.opacity = d.ext * 0.91;
-      }
-      if (!player) {
-        lamps.stop.emissiveIntensity = d.braking ? 5 : 0.4;
-        lamps.jet.emissiveIntensity = d.ext * 4;
-      }
-      if (player) {
+      if (player || id >= 3) {
         source.animate({
           steer: -d.steer * 0.31,
           extension: d.ext,
+          spiral: d.twist,
           distance: d.s / scale[id],
-          aero: d.mode === 1 ? 0 : d.mode === 2 ? 0.33 : 1,
+          aero: id === 4 ? (d.mode === 1 ? 1 : 0) : d.mode === 1 ? 0 : d.mode === 2 ? 0.33 : 1,
           headlights: true,
         });
-        source.materials.stop.emissiveIntensity = d.braking ? 5 : 0.59;
-        for (let [a, b] of lod.rig) {
+        for (const [a, b] of lod.rig) {
           b.quaternion.copy(a.quaternion);
           b.position.copy(a.position);
+          b.scale.copy(a.scale);
         }
         parent.position.y = d.mode === 2 ? 0.064 : 0;
       }
+      lamps.stop.emissiveIntensity = d.braking ? 5 : 0.59;
+      if (!player) {
+        lamps.jet.emissiveIntensity = d.flame * 4 + d.twist * 2;
+        if (lamps.lamp) lamps.lamp.emissiveIntensity = 0.095 + 1.22 * d.ext + 1.69 * d.twist;
+      }
+      flameUpdate(d, clock);
     },
   };
 }
@@ -314,6 +291,13 @@ export function renderer(canvas) {
       cars[j] = c;
     }
   }
+  async function ensure(id) {
+    if (cars[id]) return;
+    const c = await makeCar(id);
+    c.model.visible = false;
+    garage.add(c.model);
+    cars[id] = c;
+  }
   function show(id, state) {
     const w = canvas.clientWidth,
       h = canvas.clientHeight;
@@ -321,21 +305,57 @@ export function renderer(canvas) {
     size(w, h);
     r.shadowMap.enabled = true;
     r.shadowMap.type = T.PCFSoftShadowMap;
-    for (let c of cars) c.model.visible = c.id === id;
+    for (let c of cars) if (c) c.model.visible = c.id === id;
     let car = cars[id];
-    car.animate({ aero: state.wings || 0, extension: state.jet || 0, headlights: true });
-    car.materials.stop.emissiveIntensity = 0.53;
-    fitCamera(cam, car.hull, state, w, h, {
-      top: h * 0.09,
-      bottom: h * 0.14,
-      left: w * 0.043,
-      right: w * 0.043,
+    car.animate({
+      aero: state.wings || 0,
+      extension: state.jet || 0,
+      spiral: state.spiral || 0,
+      headlights: true,
     });
+    car.materials.stop.emissiveIntensity = 0.53;
+    fitCamera(
+      cam,
+      car.openHull && (state.jet > 0 || state.spiral > 0) ? car.openHull : car.hull,
+      state,
+      w,
+      h,
+      {
+        top: h * 0.09,
+        bottom: h * 0.14,
+        left: w * 0.043,
+        right: w * 0.043,
+      },
+    );
     stage.render(cam, true);
   }
   async function prepare(race) {
-    if (!level) {
-      level = world(await textureJob, env);
+    for (const d of race.all) {
+      if (!cars[d.model]) {
+        await ensure(d.model);
+        await new Promise(requestAnimationFrame);
+      }
+    }
+    if (level) for (const a of actors) level.scene.remove(a.root);
+    if (!level || level.id !== venue.id) {
+      if (level) {
+        const textures = await textureJob,
+          mats = new Set(),
+          geos = new Set();
+        level.scene.traverse((o) => {
+          if (o.geometry) geos.add(o.geometry);
+          if (o.material) mats.add(o.material);
+        });
+        level.mirror?.dispose();
+        for (const g of geos) g.dispose();
+        for (const m of mats) {
+          if (m.map && m.map !== textures.sky && m.map !== textures.faces) m.map.dispose();
+          m.dispose();
+        }
+        objects.length = 0;
+      }
+      level = venue.id === 'hk' ? world(await textureJob, env) : japan(env);
+      level.id = venue.id;
       // Precompute horizontal bounds to skip off-track districts in the player's view.
       for (const obj of level.scene.children) {
         if (obj === level.sky || !obj.geometry || obj.userData.moving) continue;
@@ -350,21 +370,21 @@ export function renderer(canvas) {
       }
     }
     r.shadowMap.enabled = false;
-    for (let a of actors) level.scene.remove(a.root);
+
     actors = race.all.map((d) => {
       const p = d === race.player,
         id = d.model,
         i = id * 2 + (p ? 0 : 1);
       if (!shapes[i]) shapes[i] = lightweight(cars[id], !p);
       const key = d.id + '-' + id;
-      if (!reuse.has(key)) reuse.set(key, entry(cars[id], shapes[i], p, ash, fire, d.id));
+      if (!reuse.has(key)) reuse.set(key, entry(cars[id], shapes[i], p, ash, fire));
       const node = reuse.get(key);
       level.scene.add(node.root);
       return node;
     });
     cam.clearViewOffset();
     cam.near = 0.19;
-    cam.far = 3260;
+    cam.far = venue.id === 'hk' ? 3260 : 6200;
     qualityScale(1.32);
     draw(race);
   }
@@ -380,25 +400,45 @@ export function renderer(canvas) {
     if (!w || !h) return;
     size(w, h, true);
     const p = point(d.s, d.x),
-      tail = 8.19 + clamp((1.59 - ar) * 6.5, 0, 5.4) + d.ext * 0.44;
+      tail =
+        (venue.open ? 7.95 : 8.19) +
+        d.twist * 0.46 +
+        clamp((1.59 - ar) * 6.5, 0, 5.4) +
+        d.ext * 0.44;
     let v = point(d.s - tail, d.x * 0.86),
       aim = point(d.s + Math.min(11, 6 + d.v * 0.046), d.x * 0.78 + d.yaw * 3.8);
-    cam.fov = 48 + Math.min(7, d.v * 0.056) + 7 * d.ext + Math.max(0, 1.26 - ar) * 20;
+    cam.fov =
+      48 + Math.min(7, d.v * 0.056) + 7 * d.flame + d.twist * 4 + Math.max(0, 1.26 - ar) * 20;
     cam.aspect = ar;
     const shake = d.flash * 0.26 * Math.sin(race.t * 177);
     cam.position.set(v.x + shake, v.y + 3.35 + 0.145 * d.ext + shake, v.z);
-    cam.lookAt(aim.x, aim.y + 0.36, aim.z);
+    if (venue.open) {
+      const a = Math.atan2(p.z - v.z, p.x - v.x),
+        b = Math.atan2(aim.z - v.z, aim.x - v.x);
+      const delta = Math.atan2(Math.sin(b - a), Math.cos(b - a));
+      const distance = Math.max(1, Math.hypot(p.x - v.x, p.z - v.z));
+      const angle = a + 0.135 * Math.tanh(delta / 0.235);
+      const pitch = Math.atan2(p.y + 0.46 - cam.position.y, distance) + 0.151;
+      cam.lookAt(
+        cam.position.x + Math.cos(angle),
+        cam.position.y + Math.tan(pitch),
+        cam.position.z + Math.sin(angle),
+      );
+    } else cam.lookAt(aim.x, aim.y + 0.36, aim.z);
     cam.rotateZ(clamp(p.k * d.v * d.v * 0.00064, -0.055, 0.055) + d.steer * 0.014);
     cam.updateProjectionMatrix();
     level.sky.position.copy(cam.position);
     level.water(race.t);
+    const far = venue.open ? 525 : venue.wet ? 1420 : 920;
     for (let item of objects)
-      item.o.visible = (item.x - p.x) ** 2 + (item.z - p.z) ** 2 < (item.r + 920) ** 2;
-    actors.forEach((a, i) => a.update(race.all[i], wrap(race.all[i].s - d.s + L / 2) - L / 2, race.t));
+      item.o.visible = (item.x - p.x) ** 2 + (item.z - p.z) ** 2 < (item.r + far) ** 2;
+    actors.forEach((a, i) => a.update(race.all[i], gap(race.all[i].s - d.s), race.t));
+    level.mirror?.draw(r, cam, p);
     r.render(level.scene, cam);
   }
   return {
     init,
+    ensure,
     show,
     draw,
     prepare,
