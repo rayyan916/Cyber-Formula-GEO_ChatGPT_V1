@@ -11,3 +11,16 @@ This game uses a local east/south grid, a simplified and rounded racing line,
 simplified building and park outlines, road segments and coastline. Building
 heights may be approximate. No Google Maps tiles or Street View panoramas are
 bundled. The separate Google Maps and Street View links require network access.
+
+Tokyo Bay and Hakone • Map data © OpenStreetMap contributors
+https://download.geofabrik.de/asia/japan/kanto.html
+The derived spatial databases src/data/tokyo.json and src/data/hakone.json
+are distributed under the Open Database License (ODbL) 1.0.
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+
+Hakone • 国土地理院の標高タイル（基盤地図情報数値標高モデル DEM10B）を加工して作成
+https://maps.gsi.go.jp/development/ichiran.html
+https://maps.gsi.go.jp/development/demtile.html
+The game profile, scenery grid and horizon are derived, filtered approximations.
+Road heights on bridges, cuttings and underground structures are estimated.
