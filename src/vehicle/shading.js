@@ -1,7 +1,7 @@
 // Optional per-vertex shading cache. A changed mesh can be rendered without it.
 import * as T from 'three';
-import url from './occlusion.gz';
-export async function shade(model) {
+import standard from './occlusion.gz';
+export async function shade(model, url = standard) {
   if (!globalThis.DecompressionStream) return;
   const data = Uint8Array.from(atob(url.split(',')[1]), (t) => t.charCodeAt(0));
   const stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'));
@@ -19,8 +19,9 @@ export async function shade(model) {
   for (let m of targets) {
     const n = m.geometry.attributes.position.count,
       col = new Uint8Array(n * 3);
+    const floor = ['Pearlescent magenta', 'Cerise highlight'].includes(m.material.name) ? 175 : 0;
     for (let i = 0; i < n; i++) {
-      const a = baked[k++];
+      const a = Math.max(floor, baked[k++]);
       col[3 * i] = a;
       col[3 * i + 1] = a;
       col[3 * i + 2] = a;
