@@ -1,4 +1,5 @@
 :root {
+  --vh: 1vh;
   --keyart: url(COVER);
   --text: #f7f9ff;
   --mute: #94a7c3;
@@ -8,9 +9,9 @@
   --line: #b4d8ff32;
   --inset: max(3.4vw, env(safe-area-inset-left));
   --right: max(3.4vw, env(safe-area-inset-right));
-  --top: max(4.6vh, env(safe-area-inset-top));
-  --u: min(1vw, 1.79vh);
-  --button: clamp(36px, min(6vw, 9.5vh), 52px);
+  --top: max(calc(var(--vh) * 4.6), env(safe-area-inset-top));
+  --u: min(1vw, calc(var(--vh) * 1.79));
+  --button: clamp(36px, min(6vw, calc(var(--vh) * 9.5)), 52px);
   --f: clamp(13px, 1.33vw, 21px);
   color-scheme: dark;
 }
@@ -41,7 +42,7 @@ main,
 }
 body {
   font:
-    var(--f) / 1.4 Han,
+    var(--f) / 1.4 Han, PhoenixHan,
     'PingFang HK',
     'Microsoft JhengHei',
     sans-serif;
@@ -232,7 +233,7 @@ h1 svg {
 }
 #nameForm {
   width: 91.5%;
-  margin-top: clamp(15px, 6.1vh, 60px);
+  margin-top: clamp(15px, calc(var(--vh) * 6.1), 60px);
 }
 label {
   display: flex;
@@ -248,7 +249,7 @@ label svg {
 .input {
   display: flex;
   align-items: center;
-  height: clamp(39px, 7.42vh, 65px);
+  height: clamp(39px, calc(var(--vh) * 7.42), 65px);
   background: #071325c4;
   border: 1px solid #a8c6eb6b;
   border-radius: 4px;
@@ -279,7 +280,7 @@ input::placeholder {
 }
 .primary {
   width: 100%;
-  height: clamp(42px, 7.9vh, 72px);
+  height: clamp(42px, calc(var(--vh) * 7.9), 72px);
   background: linear-gradient(108deg, #ff7233, #ff4916 85%);
   color: white;
   border: none;
@@ -302,11 +303,11 @@ input::placeholder {
   box-shadow: inset 0 0 0 3px #fff;
 }
 #nameForm button {
-  margin-top: clamp(9px, 2.1vh, 22px);
+  margin-top: clamp(9px, calc(var(--vh) * 2.1), 22px);
 }
 .homefoot,
 .heroCar {
-  bottom: max(5.6vh, env(safe-area-inset-bottom));
+  bottom: max(calc(var(--vh) * 5.6), env(safe-area-inset-bottom));
   font: 0.96em Barlow;
   gap: 1em;
   letter-spacing: 0.09em;
@@ -402,16 +403,16 @@ header small,
 .chart,
 #resultLeft {
   position: absolute;
-  top: calc(var(--top) + var(--button) + 3.4vh);
+  top: calc(var(--top) + var(--button) + calc(var(--vh) * 3.4));
   left: var(--inset);
-  bottom: max(5.4vh, env(safe-area-inset-bottom));
+  bottom: max(calc(var(--vh) * 5.4), env(safe-area-inset-bottom));
   width: 56.9vw;
 }
 .showroom {
   left: 0;
   width: 61vw;
-  bottom: 23.5vh;
-  top: 12vh;
+  bottom: calc(var(--vh) * 23.5);
+  top: calc(var(--vh) * 12);
   cursor: grab;
   overflow: hidden;
 }
@@ -443,7 +444,7 @@ header small,
 .visor button,
 .shareLine button,
 .options button {
-  height: clamp(33px, 5.66vh, 50px);
+  height: clamp(33px, calc(var(--vh) * 5.66), 50px);
   gap: 0.44em;
   font-size: 0.84em;
   padding: 0 1.1em;
@@ -471,8 +472,8 @@ header small,
   display: flex;
   gap: 1.19vw;
   position: absolute;
-  bottom: max(5vh, env(safe-area-inset-bottom));
-  height: 14.8vh;
+  bottom: max(calc(var(--vh) * 5), env(safe-area-inset-bottom));
+  height: calc(var(--vh) * 14.8);
   left: var(--inset);
   width: 54vw;
 }
@@ -510,12 +511,12 @@ header small,
   width: 34vw;
   right: var(--right);
   position: absolute;
-  top: calc(var(--top) + var(--button) + 5.3vh);
-  bottom: max(5.2vh, env(safe-area-inset-bottom));
+  top: calc(var(--top) + var(--button) + calc(var(--vh) * 5.3));
+  bottom: max(calc(var(--vh) * 5.2), env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 1.2vh;
+  gap: calc(var(--vh) * 1.2);
   padding-left: 2.9vw;
   border-left: 1px solid var(--line);
 }
@@ -542,7 +543,7 @@ h3 {
 }
 #stats {
   display: grid;
-  height: 41vh;
+  height: calc(var(--vh) * 41);
   align-content: space-evenly;
 }
 .stat {
@@ -655,7 +656,7 @@ h3 {
 #laps button {
   flex: 1;
   font: 1.72em Dash;
-  height: clamp(38px, 8.3vh, 74px);
+  height: clamp(38px, calc(var(--vh) * 8.3), 74px);
 }
 #laps button.selected {
   color: #ff7d41;
@@ -768,7 +769,7 @@ h3 {
 .shareLine button {
   flex: 1;
   white-space: nowrap;
-  height: clamp(38px, 7.12vh, 64px);
+  height: clamp(38px, calc(var(--vh) * 7.12), 64px);
   padding: 0 0.45em;
   font-size: 0.96em;
 }
@@ -840,7 +841,7 @@ h3 {
   border-radius: 8px;
   padding: clamp(17px, 3vw, 44px);
   display: grid;
-  gap: 1.8vh;
+  gap: calc(var(--vh) * 1.8);
   max-height: 92%;
   overflow: auto;
   touch-action: pan-y;
@@ -852,7 +853,7 @@ h3 {
   justify-content: space-between;
 }
 .pausebox .options button {
-  height: clamp(33px, 6.55vh, 51px);
+  height: clamp(33px, calc(var(--vh) * 6.55), 51px);
   font-size: 0.94em;
 }
 .helpbox {
@@ -919,7 +920,7 @@ h3 {
   background: #051021ea;
   border-left: 0.26em solid var(--hot);
   padding: 0.7em 1.3em;
-  bottom: max(6vh, env(safe-area-inset-bottom));
+  bottom: max(calc(var(--vh) * 6), env(safe-area-inset-bottom));
   left: 50%;
   transform: translateX(-50%);
   white-space: nowrap;
@@ -934,10 +935,10 @@ h3 {
   pointer-events: none;
   --edge: max(2.8vw, env(safe-area-inset-left));
   --edgeR: max(2.8vw, env(safe-area-inset-right));
-  --pad: max(3.5vh, env(safe-area-inset-bottom));
-  --padT: max(2.6vh, env(safe-area-inset-top));
-  --joy: clamp(99px, min(19vw, 32vh), 214px);
-  font-size: clamp(12px, min(1.48vw, 3.2vh), 21px);
+  --pad: max(calc(var(--vh) * 3.5), env(safe-area-inset-bottom));
+  --padT: max(calc(var(--vh) * 2.6), env(safe-area-inset-top));
+  --joy: clamp(99px, min(19vw, calc(var(--vh) * 32)), 214px);
+  font-size: clamp(12px, min(1.48vw, calc(var(--vh) * 3.2)), 21px);
   text-shadow: 0 1px 4px #000b;
   background: linear-gradient(180deg, #020b1c66, transparent 19%, transparent 76%, #050d1f54);
 }
@@ -1071,7 +1072,7 @@ h3 {
 }
 #count {
   top: 30%;
-  font: clamp(68px, 16vh, 158px) / 1 Dash;
+  font: clamp(68px, calc(var(--vh) * 16), 158px) / 1 Dash;
   color: white;
   text-shadow:
     0 5px 35px #000b,
@@ -1090,7 +1091,7 @@ h3 {
   display: none;
 }
 #speedo {
-  bottom: max(1.3vh, env(safe-area-inset-bottom));
+  bottom: max(calc(var(--vh) * 1.3), env(safe-area-inset-bottom));
   width: clamp(130px, 17.3vw, 276px);
   background: linear-gradient(90deg, transparent, #071325d6 18%, #071325d6 80%, transparent);
   padding: 0 0.66em 0.24em;
@@ -1192,8 +1193,8 @@ h3 {
 .drive {
   right: var(--edgeR);
   bottom: var(--pad);
-  width: clamp(168px, min(28vw, 55vh), 388px);
-  height: clamp(119px, min(21.5vw, 39vh), 272px);
+  width: clamp(168px, min(28vw, calc(var(--vh) * 55)), 388px);
+  height: clamp(119px, min(21.5vw, calc(var(--vh) * 39)), 272px);
   display: grid;
   grid-template-columns: 1.12fr 1fr;
   grid-template-rows: 32% 62%;
@@ -1290,16 +1291,16 @@ h3 {
 }
 @media (max-height: 480px) and (orientation: landscape) {
   :root {
-    --top: max(2.9vh, env(safe-area-inset-top));
-    --button: clamp(32px, 8.8vh, 40px);
+    --top: max(calc(var(--vh) * 2.9), env(safe-area-inset-top));
+    --button: clamp(32px, calc(var(--vh) * 8.8), 40px);
     --f: clamp(12px, 1.7vw, 15px);
   }
   .homefoot,
   .heroCar {
-    bottom: max(4vh, env(safe-area-inset-bottom));
+    bottom: max(calc(var(--vh) * 4), env(safe-area-inset-bottom));
   }
   #nameForm {
-    margin-top: 4.3vh;
+    margin-top: calc(var(--vh) * 4.3);
   }
   .entry {
     transform: translateY(-45%);
@@ -1310,28 +1311,28 @@ h3 {
   }
   .input,
   .primary {
-    height: clamp(33px, 10.6vh, 46px);
+    height: clamp(33px, calc(var(--vh) * 10.6), 46px);
   }
   .pane {
-    top: 15.7vh;
-    bottom: max(3.3vh, env(safe-area-inset-bottom));
-    gap: 0.77vh;
+    top: calc(var(--vh) * 15.7);
+    bottom: max(calc(var(--vh) * 3.3), env(safe-area-inset-bottom));
+    gap: calc(var(--vh) * 0.77);
   }
   .showroom {
-    top: 11.5vh;
-    bottom: 23vh;
+    top: calc(var(--vh) * 11.5);
+    bottom: calc(var(--vh) * 23);
   }
   #lineup {
-    bottom: max(3vh, env(safe-area-inset-bottom));
-    height: 16.6vh;
+    bottom: max(calc(var(--vh) * 3), env(safe-area-inset-bottom));
+    height: calc(var(--vh) * 16.6);
   }
   .visor button {
-    height: 8.5vh;
+    height: calc(var(--vh) * 8.5);
   }
   .chart,
   #resultLeft {
-    top: 15.7vh;
-    bottom: max(3.3vh, env(safe-area-inset-bottom));
+    top: calc(var(--vh) * 15.7);
+    bottom: max(calc(var(--vh) * 3.3), env(safe-area-inset-bottom));
   }
   .choice > div#laps {
     margin-top: 0.5em;
@@ -1349,14 +1350,14 @@ h3 {
     padding-bottom: 0.47em;
   }
   .hud {
-    --padT: max(2.3vh, env(safe-area-inset-top));
-    --pad: max(4.3vh, env(safe-area-inset-bottom));
+    --padT: max(calc(var(--vh) * 2.3), env(safe-area-inset-top));
+    --pad: max(calc(var(--vh) * 4.3), env(safe-area-inset-bottom));
     --edge: max(2.35vw, env(safe-area-inset-left));
     --edgeR: max(2.35vw, env(safe-area-inset-right));
   }
   #speedo {
     font-size: 0.86em;
-    bottom: max(0.6vh, env(safe-area-inset-bottom));
+    bottom: max(calc(var(--vh) * 0.6), env(safe-area-inset-bottom));
   }
   .speedRow b {
     font-size: 2.75em;
@@ -1392,7 +1393,7 @@ h3 {
 }
 @media (min-aspect-ratio: 22/10) {
   .entry {
-    width: 62vh;
+    width: calc(var(--vh) * 62);
   }
   .art {
     background-size: 100% 100%;
@@ -1411,7 +1412,7 @@ h3 {
 }
 @media (max-aspect-ratio: 11/10) {
   :root {
-    --top: max(2.4vh, env(safe-area-inset-top));
+    --top: max(calc(var(--vh) * 2.4), env(safe-area-inset-top));
     --button: clamp(34px, 7.3vw, 53px);
     --inset: max(5vw, env(safe-area-inset-left));
     --right: max(5vw, env(safe-area-inset-right));
@@ -1432,7 +1433,8 @@ h3 {
     background: linear-gradient(#060e1c 17.8%, transparent 30%, transparent 51%, #060e1c 69.5%);
   }
   .entry {
-    inset: calc(var(--top) + var(--button) + 2.5vh) 0 max(9.5vh, env(safe-area-inset-bottom));
+    inset: calc(var(--top) + var(--button) + calc(var(--vh) * 2.5)) 0
+      max(calc(var(--vh) * 9.5), env(safe-area-inset-bottom));
     width: 100%;
     max-width: none;
     transform: none;
@@ -1442,7 +1444,7 @@ h3 {
     align-items: center;
   }
   h1 {
-    font-size: min(9vw, 5.8vh);
+    font-size: min(9vw, calc(var(--vh) * 5.8));
     text-align: center;
   }
   #nameForm {
@@ -1452,10 +1454,10 @@ h3 {
   }
   #nameForm .input,
   #nameForm .primary {
-    height: clamp(40px, 6.8vh, 68px);
+    height: clamp(40px, calc(var(--vh) * 6.8), 68px);
   }
   #nameForm .primary {
-    margin-top: 1.3vh;
+    margin-top: calc(var(--vh) * 1.3);
   }
   .heroCar {
     display: none;
@@ -1464,7 +1466,7 @@ h3 {
     left: 50%;
     transform: translateX(-50%);
     white-space: nowrap;
-    bottom: 3.7vh;
+    bottom: calc(var(--vh) * 3.7);
   }
   header {
     gap: 0.56em;
@@ -1480,10 +1482,10 @@ h3 {
     width: auto;
     left: var(--inset);
     right: var(--right);
-    bottom: max(3.2vh, env(safe-area-inset-bottom));
+    bottom: max(calc(var(--vh) * 3.2), env(safe-area-inset-bottom));
     border: none;
     padding: 0;
-    gap: 0.55vh;
+    gap: calc(var(--vh) * 0.55);
   }
   .showroom {
     width: 100%;
@@ -1503,34 +1505,34 @@ h3 {
   }
   .visor button {
     font-size: 0.8em;
-    height: clamp(25px, 4.2vh, 40px);
+    height: clamp(25px, calc(var(--vh) * 4.2), 40px);
     padding: 0 0.82em;
   }
   #lineup {
     top: 42%;
-    height: 10vh;
+    height: calc(var(--vh) * 10);
     width: auto;
     right: var(--right);
   }
   h3 {
-    font-size: min(7.6vw, 3.8vh);
+    font-size: min(7.6vw, calc(var(--vh) * 3.8));
   }
   #stats {
-    height: 23vh;
+    height: calc(var(--vh) * 23);
     gap: 1px;
   }
   .stat {
-    font-size: clamp(11px, 1.76vh, 18px);
+    font-size: clamp(11px, calc(var(--vh) * 1.76), 18px);
   }
   .primary {
-    height: clamp(40px, 6.8vh, 63px);
+    height: clamp(40px, calc(var(--vh) * 6.8), 63px);
   }
   .chart,
   #resultLeft {
     width: auto;
     right: var(--right);
     top: 11%;
-    height: 39vh;
+    height: calc(var(--vh) * 39);
   }
   .chartTop {
     font-size: 0.85em;
@@ -1548,7 +1550,7 @@ h3 {
     margin-top: 0.56em;
   }
   #laps button {
-    height: clamp(39px, 6.6vh, 68px);
+    height: clamp(39px, calc(var(--vh) * 6.6), 68px);
   }
   #assist {
     padding: 0.76em 0;
@@ -1572,7 +1574,7 @@ h3 {
   }
   .shareLine button,
   .options button {
-    height: clamp(32px, 5.8vh, 58px);
+    height: clamp(32px, calc(var(--vh) * 5.8), 58px);
     font-size: 0.86em;
   }
   .pane.final {
@@ -1613,7 +1615,7 @@ h3 {
     padding: 0.36em 0.5em;
   }
   #speedo {
-    bottom: calc(34vw + 4.5vh);
+    bottom: calc(34vw + calc(var(--vh) * 4.5));
     width: 33vw;
   }
   .drive {
@@ -1648,10 +1650,10 @@ h3 {
     width: 43vw;
   }
   h1 {
-    font-size: 8vh;
+    font-size: calc(var(--vh) * 8);
   }
   #nameForm {
-    margin-top: 2vh;
+    margin-top: calc(var(--vh) * 2);
     width: 85%;
   }
   .menu .pane {
@@ -1786,3 +1788,615 @@ h3 {
   text-decoration: underline;
   text-underline-offset: 0.22em;
 }
+
+/* One visual viewport, even while Safari's toolbar is changing height. */
+@supports (height: 100dvh) {
+  :root {
+    --vh: 1dvh;
+  }
+}
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+#ui {
+  position: fixed;
+  inset: var(--screenTop, 0px) 0 auto;
+  height: calc(var(--vh) * 100);
+  width: 100%;
+  isolation: isolate;
+}
+#race,
+#race *,
+#showroom,
+#world {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.hud button *,
+#joystick * {
+  pointer-events: none;
+}
+.dialog {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+#name {
+  font-size: max(16px, min(1.47vw, 22px));
+  touch-action: manipulation;
+}
+.keyboard .brand,
+.keyboard .homefoot,
+.keyboard .heroCar,
+.keyboard h1,
+.keyboard #tools,
+.keyboard label {
+  display: none;
+}
+.keyboard .entry {
+  display: block;
+  top: 50%;
+  bottom: auto;
+  left: 50%;
+  width: min(74vw, 430px);
+  transform: translate(-50%, -50%);
+}
+.keyboard #nameForm {
+  width: 100%;
+  margin: 0;
+}
+.keyboard .input,
+.keyboard #nameForm .primary {
+  height: max(34px, min(44px, calc(var(--vh) * 35)));
+}
+.keyboard #nameForm .primary {
+  margin-top: 7px;
+}
+#full span {
+  display: none;
+}
+body[data-page='home'] #full,
+#pauseFull {
+  width: auto;
+  display: inline-flex;
+  height: var(--button);
+  align-items: center;
+  gap: 0.49em;
+  border: 1px solid #ff94618a;
+  border-radius: 2.8em;
+  padding: 0 0.96em;
+  background: linear-gradient(110deg, #122339e8, #081323ee);
+  color: #f9fcff;
+  font-size: clamp(12px, 1.13vw, 18px);
+  white-space: nowrap;
+}
+body[data-page='home'] #full span {
+  display: block;
+}
+body[data-page='home'] #full svg,
+#pauseFull svg {
+  width: 1.29em;
+  height: 1.29em;
+  color: #ff7947;
+  stroke-width: 2.2;
+}
+body[data-page='home'] #full[aria-pressed='true'] svg,
+#pauseFull[aria-pressed='true'] svg {
+  color: #78edfb;
+}
+.pauseTitle,
+.screenHeader {
+  display: flex;
+  align-items: center;
+  gap: 0.86em;
+}
+.pauseTitle {
+  justify-content: space-between;
+}
+#pauseFull {
+  height: clamp(32px, calc(var(--vh) * 7), 44px);
+  font-size: 0.92em;
+}
+#screenHelp {
+  z-index: 24;
+}
+.screenPanel {
+  width: min(730px, calc(100vw - var(--inset) - var(--right) - 1.6em));
+  max-height: calc(
+    100% - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 1.35em
+  );
+  padding: clamp(14px, min(3vw, calc(var(--vh) * 4)), 30px);
+  gap: 1em;
+  border-radius: 8px;
+  font-size: clamp(13px, min(1.77vw, calc(var(--vh) * 3.62)), 17px);
+  background: linear-gradient(137deg, #132944, #09172d 72%);
+}
+#screenClose {
+  margin-left: auto;
+  width: 2.45em;
+  height: 2.45em;
+}
+.screenPanel p {
+  line-height: 1.58;
+  color: #c8d7e7;
+}
+#useSite {
+  font-size: 0.91em;
+  color: #ffd091;
+}
+#iosGuide {
+  display: grid;
+  gap: 1.1em;
+}
+#iosGuide ol {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr 1fr;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  gap: 1.25em;
+  counter-reset: step;
+}
+#iosGuide li {
+  position: relative;
+  counter-increment: step;
+}
+#iosGuide li svg {
+  width: 1.86em;
+  height: 1.86em;
+  color: #8cdeff;
+  margin-bottom: 0.68em;
+}
+#iosGuide li b:before {
+  content: '0' counter(step);
+  font: 1.25em Dash;
+  margin-right: 0.56em;
+  color: #ff7337;
+}
+#iosGuide li p {
+  margin-top: 0.39em;
+  font-size: 0.93em;
+}
+#iosGuide .quickTip {
+  border-top: 1px solid var(--line);
+  font-size: 0.91em;
+  padding-top: 0.88em;
+}
+#iosGuide .quickTip b {
+  color: #ffb58a;
+}
+@media (max-width: 500px) and (orientation: portrait) {
+  body[data-page='home'] #full {
+    padding: 0 0.7em;
+  }
+  .brand {
+    font-size: 10px;
+    letter-spacing: 0.065em;
+    gap: 0.56em;
+  }
+  #screenHelp .screenPanel {
+    padding: 1.36em;
+    font-size: 14px;
+  }
+  #iosGuide ol {
+    grid-template-columns: 1fr;
+    gap: 1.4em;
+  }
+  #iosGuide li {
+    display: flex;
+    align-items: flex-start;
+    gap: 1em;
+  }
+  #iosGuide li svg {
+    margin: 0.13em 0 0;
+  }
+  .installed #full span {
+    display: none !important;
+  }
+}
+@media (max-width: 355px) and (orientation: portrait) {
+  .brand {
+    max-width: 98px;
+    line-height: 1.12;
+  }
+  .brand span {
+    display: none;
+  }
+  body[data-page='home'] #full {
+    padding: 0 0.65em;
+  }
+}
+@media (orientation: landscape) and (max-height: 340px) {
+  .screenPanel {
+    padding: 0.92em 1.35em;
+    gap: 0.65em;
+  }
+  #iosGuide {
+    gap: 0.76em;
+  }
+  #iosGuide ol {
+    gap: 0.9em;
+  }
+  #iosGuide li svg {
+    display: none;
+  }
+  #iosGuide li p {
+    line-height: 1.41;
+  }
+  .screenHeader h2 {
+    font-size: 1.27em;
+  }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .hud {
+    --edge: max(2.35vw, calc(env(safe-area-inset-left, 0px) + 5px));
+    --edgeR: max(2.35vw, calc(env(safe-area-inset-right, 0px) + 5px));
+    --pad: max(calc(var(--vh) * 4.3), calc(env(safe-area-inset-bottom, 0px) + 3px));
+  }
+  .dialog {
+    max-height: calc(
+      100% - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px) - 1.4em
+    );
+  }
+  .plate,
+  #speedo {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* A landscape iPhone can reserve space at both ends of the window. The
+   circuit, garage thumbnails and result card must end before the right pane. */
+@media (min-aspect-ratio: 111/100) {
+  .chart,
+  #resultLeft {
+    width: min(56.9vw, calc(64vw - var(--inset) - var(--right)));
+  }
+  #lineup {
+    width: min(54vw, calc(64vw - var(--inset) - var(--right)));
+  }
+  .showroom {
+    width: min(61vw, calc(65vw - var(--right)));
+  }
+}
+@media (orientation: landscape) and (max-height: 365px) {
+  .showroom {
+    bottom: max(calc(var(--vh) * 23.5), calc(var(--vh) * 18.5 + env(safe-area-inset-bottom, 0px)));
+  }
+  .visor button {
+    min-height: 26px;
+  }
+}
+
+/* The two-stage cars have a selectable mechanical preview in the garage. */
+#lineup {
+  gap: clamp(4px, 0.76vw, 15px);
+}
+#lineup b {
+  z-index: 1;
+  font-size: clamp(11px, 1.15vw, 19px);
+  text-shadow: 0 1px 4px #020c1d;
+}
+#lineup img {
+  width: 96%;
+  height: 85%;
+  align-self: flex-end;
+  margin-left: 1%;
+  margin-bottom: 2%;
+}
+#lineup button.spiralCar b {
+  color: #9beaff;
+  letter-spacing: 0.035em;
+}
+#lineup button.spiralCar.selected b {
+  color: #ff9561;
+}
+#lineup .spiralCar::after {
+  content: '';
+  position: absolute;
+  top: 9%;
+  right: 7%;
+  width: 0.67em;
+  height: 0.94em;
+  clip-path: polygon(46% 0, 95% 0, 63% 39%, 100% 39%, 13% 100%, 34% 53%, 0 53%);
+  background: #ffe095;
+}
+#garage.twoStage #modelName {
+  text-transform: none;
+  font-family: Dash, Han, sans-serif;
+}
+#garage.twoStage #modelName::first-letter {
+  text-transform: none;
+}
+#garage.twoStage #stats {
+  height: calc(var(--vh) * 34);
+}
+#forms {
+  display: grid;
+  grid-template-columns: 0.84fr 1fr 1.34fr;
+  gap: 0.42em;
+  align-items: stretch;
+}
+#forms[hidden] {
+  display: none;
+}
+#forms button {
+  font-size: clamp(11px, 1.06vw, 18px);
+  height: clamp(29px, calc(var(--vh) * 6.2), 54px);
+  background: #101f35;
+  color: #c8d8ee;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+#forms button[aria-pressed='true'] {
+  color: #98ebff;
+  border-color: #4ecfec;
+  background: #13364b;
+}
+#forms button:nth-child(3)[aria-pressed='true'] {
+  color: #ffe5a1;
+  border-color: #ffc547;
+  background: #422f1f;
+}
+#boost.link {
+  background: linear-gradient(145deg, #ffeb8e, #ffaf31);
+  border-color: #fff7c6;
+  color: #241608;
+  box-shadow: 0 0 18px #ffbd5269;
+  text-shadow: none;
+}
+#boost.link span {
+  color: #3c2403;
+  font-family: Barlow, Han, sans-serif;
+  font-size: 1.03em;
+}
+#boost.link i {
+  background: #c05d15;
+}
+#boost.queued {
+  background: #513413e6;
+  border-color: #ffc366;
+  color: #ffe997;
+}
+#boost.queued i,
+#boost.spiralling i {
+  background: #fff2a3;
+}
+#boost.spiralling {
+  background: linear-gradient(110deg, #7145df, #154fca);
+  border-color: #fffbb9;
+  box-shadow: 0 0 18px #bc8cff6c;
+}
+#fx.spiral:not(.hit) {
+  box-shadow:
+    inset 0 0 5vw #53d4ff95,
+    inset 0 0 10vw #673bff55;
+}
+#fx.spiral.ogre:not(.hit) {
+  box-shadow:
+    inset 0 0 5vw #ff408391,
+    inset 0 0 11vw #ff914b47;
+}
+#speedo.overdrive #speed,
+#speedo.overdrive #status {
+  color: #fff3b8;
+}
+#boost b,
+#boost span {
+  white-space: nowrap;
+}
+@media (max-aspect-ratio: 11/10) {
+  #garage.twoStage #stats {
+    height: calc(var(--vh) * 19);
+  }
+  #forms button {
+    height: clamp(29px, calc(var(--vh) * 4.3), 47px);
+    font-size: 0.94em;
+  }
+}
+@media (orientation: landscape) and (max-height: 350px) {
+  #garage.twoStage #stats {
+    height: calc(var(--vh) * 31);
+  }
+  #garage.twoStage .stat {
+    font-size: 0.84em;
+  }
+  #forms button {
+    height: 26px;
+  }
+}
+
+#courses {
+  position: absolute;
+  inset: 0 0 auto;
+  width: 100%;
+  z-index: 2;
+  display: flex;
+  background: #081526e8;
+  border-bottom: 1px solid #9bd3ff55;
+}
+#courses button {
+  flex: 1;
+  font-size: 1em;
+  height: clamp(34px, 8.6vh, 62px);
+  background: none;
+  color: #bed0e6;
+  border-radius: 0;
+  letter-spacing: 0.07em;
+  white-space: nowrap;
+  border: 0;
+  border-right: 1px solid #aecfff33;
+  justify-content: center;
+}
+#courses button[aria-pressed='true'] {
+  color: white;
+  box-shadow: inset 0 -3px #ff6023;
+  background: linear-gradient(180deg, #243f60a0, #ff622335);
+}
+#climb {
+  font-size: 0.93em;
+  font-weight: 700;
+  width: 100%;
+}
+#climb span,
+#climb b {
+  color: #73d2fc;
+}
+#elevation {
+  width: 100%;
+  height: clamp(29px, 9.5vh, 105px);
+  display: block;
+}
+#weather {
+  font-size: 0.87em;
+  letter-spacing: 0.04em;
+  padding: 0.19em 0.56em;
+  background: #b3d8ff17;
+  color: #c8d9f0;
+}
+#look,
+#seeLake,
+#closeVista,
+#vista div {
+  pointer-events: auto;
+  position: absolute;
+  z-index: 7;
+  right: max(2vw, env(safe-area-inset-right));
+  top: 37%;
+  padding: 0.65em 0.98em;
+  color: #85dffe;
+  border: 1px solid #7fdfff82;
+  background: #08172de6;
+  border-radius: 5px;
+  font-weight: bold;
+  font-size: clamp(11px, 1.35vw, 21px);
+}
+#seeLake {
+  top: auto;
+  right: 3%;
+  bottom: 4%;
+}
+#vista {
+  position: fixed;
+  z-index: 120;
+  inset: 0;
+  background: #122038;
+}
+#vista canvas {
+  width: 100%;
+  height: 100%;
+}
+#vista div {
+  right: auto;
+  left: max(3vw, env(safe-area-inset-left));
+  bottom: 6%;
+  top: auto;
+  color: white;
+}
+#closeVista {
+  top: 5%;
+  color: white;
+  min-height: 39px;
+}
+#roadName {
+  white-space: nowrap;
+}
+@media (max-aspect-ratio: 11/10) {
+  #courses button {
+    font-size: 13px;
+    height: 35px;
+  }
+  #elevation {
+    height: 5.9vh;
+  }
+  #climb {
+    font-size: 12px;
+  }
+  #look {
+    top: 28%;
+  }
+}
+@media (max-height: 340px) and (orientation: landscape) {
+  #courses button {
+    height: 30px;
+    font-size: 12px;
+  }
+  .settings {
+    gap: 3px;
+  }
+  #climb {
+    font-size: 11px;
+  }
+  #elevation {
+    height: 29px;
+  }
+  #weather {
+    font-size: 0.8em;
+  }
+}
+
+/* Keep the full Zenith model code together on smaller landscape displays. */
+#garage.twoStage #modelName.zenith {
+  white-space: nowrap;
+  font-size: min(2.72vw, calc(var(--vh) * 5.9), 48px);
+  letter-spacing: 0.003em;
+}
+@media (orientation: portrait) {
+  #garage.twoStage #modelName.zenith {
+    font-size: min(7.3vw, calc(var(--vh) * 3.8));
+  }
+}
+@media (max-width: 720px) {
+  #lineup button.spiralCar b {font-size: 10px; letter-spacing: 0;}
+  #lineup .spiralCar::after {width: 6px; height: 10px;}
+}
+
+#garage.twoStage #modelName.phoenix {
+  white-space: nowrap;
+  font-size: min(3.23vw, calc(var(--vh) * 6.5), 51px);
+}
+#fx.spiral.phoenix:not(.hit) {
+  box-shadow: inset 0 0 4.5vw #ff3f9d7a, inset 0 0 9vw #8f47fa70;
+}
+#garage #modelTeam { font-family: Dash, PhoenixHan, Han, sans-serif; }
+#lineup {gap:clamp(3px,0.58vw,12px)}
+#lineup button {padding-inline:0;}
+#lineup img {width:100%; margin-left:0; height:79%;}
+@media(max-aspect-ratio:11/10) {
+  #garage.twoStage #modelName.phoenix {font-size:min(7.3vw,calc(var(--vh) * 3.8));}
+}
+@media(max-width:600px) {
+  #lineup button.spiralCar b {font-size:9.5px;}
+  #lineup .spiralCar::after {width:5px;right:4%;}
+}
+
+#courses button {min-width:0; padding-inline:0; letter-spacing:0; font-size:clamp(10px,min(1.75vw,3.7vh),18px)}
+#laps button {min-width:0; padding-inline:0;flex:1}
+#laps {flex:1}
+@media (orientation:portrait){#courses button{font-size:clamp(10px,3.1vw,16px)}}
+
+.chart #practice {
+ position:absolute;
+ bottom:clamp(34px,11%,57px);
+ right:2%;
+ z-index:3;
+ font-size:clamp(11px,1.64vw,16px);
+ font-weight:700;
+ color:#c9faff;
+ padding:.48em 1em;
+ border:1px solid #82edf3;
+ background:#0a3048f5;
+ min-height:32px;
+ border-radius:4px;
+ box-shadow:0 4px 14px #02152588;
+}
+.chart #practice:active {background:#9afdff;color:#091829}
+
+#pan{padding:.45em .8em;border:1px solid #93cedf7d;border-radius:4px;color:#a2edf8;font-size:.92em;background:#10304a}
+#panorama{position:absolute;z-index:11;inset:0;touch-action:none;cursor:grab;background:linear-gradient(#03132a44,transparent 26%)}
+#panorama:active{cursor:grabbing}
+#viewInfo,#closePan{position:absolute;top:max(env(safe-area-inset-top),4%);background:#061529cd;font-size:clamp(12px,1.52vw,19px);padding:.65em .9em;color:#fff;line-height:1.38;border-radius:4px}
+#viewInfo{left:max(env(safe-area-inset-left),3%);pointer-events:none;border-left:3px solid #ff723d}
+#viewInfo span{display:block;color:#bef1fa;font-size:.82em}
+#closePan{right:max(env(safe-area-inset-right),3%);border:1px solid #c1dcf475;min-height:39px}

@@ -1,5 +1,6 @@
 // Run with npm test. No graphics device or network connection is required.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
   Race,
   L,
@@ -11,6 +12,11 @@ import {
   modes,
   threshold,
   cooldown,
+  queueTime,
+  linkTime,
+  venue,
+  selectCircuit,
+  gap,
   clamp,
   time,
 } from './src/race.js';
@@ -28,7 +34,27 @@ assert.equal(street(0)[1], '英皇道');
 for (const street of ['英皇道', '高士威道', '軒尼詩道', '金鐘道', '龍和道', '維園道'])
   assert(hk.sectors.some((q) => q[1] === street));
 assert.equal(time(59.9998), '01:00.000');
-assert.equal(new Set(cars.map((v) => v.v)).size, 3);
+assert.equal(cars.length, 7);
+assert.equal(new Set(cars.map((v) => v.v)).size, cars.length);
+assert.deepEqual(
+  cars.filter((v) => v.spiral).map((v) => v.name),
+  ['ν-Asurada AKF-0', 'Ogre AN-21', 'Zenith Asurada AKF-S0/G', 'Phoenix Ogre AA-1'],
+);
+for (const [id, v] of cars.entries()) {
+  assert.equal(new Set(fresh(id).all.map((d) => d.model)).size, 6);
+  assert.ok([5, 6].every((model) => fresh(id).all.some((d) => d.model === model)));
+  for (const form of v.spiral ? ['', 'b', 's'] : ['']) {
+    for (const [group, count] of [
+      ['c', 16],
+      ['r', 3],
+    ])
+      for (let i = 0; i < count; i++) {
+        const image = readFileSync('src/frames/' + group + id + form + '_' + i + '.webp');
+        assert.ok(image.byteLength > 2048 && image.subarray(8, 12).toString() === 'WEBP');
+      }
+  }
+}
+console.log('Seven-car garage with all preview and chase views OK');
 assert.equal(new Set(modes.map((v) => v.grip)).size, 3);
 for (let s = 0; s < L; s += 2) {
   const p = point(s);
@@ -90,12 +116,125 @@ console.log('Circuit OK', L.toFixed(2), 'm,', hk.buildings.length, 'building out
   t.contact(other, car);
   assert.ok(other.s === 2 && car.s < L);
 }
+{
+  const r = fresh(5);
+  const d = r.player;
+  d.twist = 0.5;
+  d.ext = 1;
+  const other = r.all[0];
+  Object.assign(other, { x: 0, s: 260, v: 32 });
+  Object.assign(d, { x: 3.1, s: 260, v: 32 });
+  r.contact(d, other);
+  assert.ok(d.x - other.x > 3.2, 'Space for the rotating Zenith wing');
+}
+{
+  // The AA-1 must make room for the four extended rear cones and the rising wings.
+  const r = fresh(6),
+    d = r.player;
+  const other = r.all.find((o) => o.model === 3);
+  Object.assign(d, { x: 0, s: 265.33, v: 40 });
+  Object.assign(other, { x: 0, s: 260, v: 43 });
+  r.contact(d, other);
+  assert.equal(other.s, 260, 'Clearance in normal trim');
+  d.ext = d.twist = 1;
+  r.contact(d, other);
+  assert.ok(other.s < 260, 'Allow room for AA-1 nozzles');
+  Object.assign(d, { x: 2.97, s: 260 });
+  Object.assign(other, { x: 0, s: 260 });
+  r.contact(d, other);
+  assert.ok(d.x - other.x > 2.99, 'Allow room for AA-1 tailplanes');
+}
 console.log('Steering, braking, boost threshold, cooldown and collisions OK');
+
+function straight(model) {
+  const r = fresh(model);
+  Object.assign(r.player, { s: 3950, x: 0, v: 71 });
+  return r;
+}
+const pedal = { throttle: true };
+for (const model of [0, 1, 2]) {
+  const r = straight(model),
+    d = r.player;
+  assert.ok(r.ignite());
+  run(r, d.car.life - 1, pedal);
+  assert.ok(!r.ignite() && !r.canSpiral());
+  run(r, 1, pedal);
+  assert.equal(d.link, 0);
+  assert.equal(d.spiral, 0);
+  assert.equal(d.cd, cooldown);
+}
+for (const model of [3, 4, 5, 6]) {
+  const r = straight(model),
+    d = r.player;
+  const idle = fresh(model);
+  assert.ok(!idle.ignite() && !idle.canSpiral());
+  assert.ok(!r.canSpiral() && !r.startSpiral(d) && r.canBoost());
+  assert.ok(r.ignite());
+  assert.ok(!r.ignite());
+  run(r, d.car.life - queueTime - dt, pedal);
+  assert.ok(!r.canSpiral());
+  r.step(dt, pedal);
+  assert.ok(r.canSpiral() && r.ignite() && !r.ignite());
+  assert.ok(d.queued && d.boost > 0 && !d.spiral);
+  run(r, queueTime - dt, pedal);
+  assert.ok(d.boost > 0 && !d.spiral);
+  const first = d.v;
+  r.step(dt, pedal);
+  assert.equal(d.boost, 0);
+  assert.equal(d.spiral, d.car.spiral.life);
+  assert.ok(!d.queued && d.cd === 0 && !r.canBoost() && !r.ignite());
+  run(r, 0.85, pedal);
+  assert.ok(d.twist === 1 && d.ext === 1 && d.v > first + 15);
+  run(r, d.car.spiral.life - 0.85, pedal);
+  assert.equal(d.spiral, 0);
+  assert.equal(d.cd, cooldown);
+  assert.ok(!r.ignite());
+  assert.deepEqual(r.events, ['boost', 'armed', 'spiral']);
+  assert.equal(r.spirals, 1);
+  console.log(d.car.name, 'spiral OK', Math.round(first * 3.6), '→', Math.round(d.max), 'km/h');
+  for (let j = 0; j < cooldown * 120; j++) r.advance(d, dt);
+  assert.ok(!d.cd && !d.twist && !d.ext && r.canBoost());
+  const late = straight(model);
+  late.ignite();
+  run(late, late.player.car.life + linkTime - dt, pedal);
+  assert.ok(late.player.link > 0 && late.ignite());
+  assert.ok(late.player.spiral > 0 && !late.player.link && !late.player.cd && !late.ignite());
+  const expired = straight(model);
+  expired.ignite();
+  run(expired, expired.player.car.life + linkTime, pedal);
+  assert.ok(
+    !expired.canSpiral() && !expired.ignite() && !expired.player.link && expired.player.cd > 10,
+  );
+  for (const phase of ['boost', 'queued', 'link', 'spiral']) {
+    const a = straight(model),
+      b = a.player;
+    a.ignite();
+    if (phase !== 'boost') run(a, b.car.life - 1, pedal);
+    if (phase === 'queued' || phase === 'spiral') a.ignite();
+    if (phase === 'link' || phase === 'spiral') run(a, 1.1, pedal);
+    assert.ok(b[phase]);
+    a.impact(0.35);
+    assert.ok(!b.queued && !b.spiral && !b.link && !b.boost && b.cd === cooldown && !a.ignite());
+    run(a, 1);
+    assert.ok(b.twist === 0 && b.ext === 0 && b.cd > 10);
+  }
+}
+console.log(
+  'No early ignition, stacking or missed cooldown. Both collision paths and late handovers OK.',
+);
 for (const [model, count, assist] of [
   [0, 3, true],
   [1, 5, false],
   [2, 10, true],
   [0, 15, true],
+  [3, 3, true],
+  [4, 3, true],
+  [5, 3, true],
+  [5, 5, false],
+  [6, 3, true],
+  [6, 5, false],
+  [3, 5, false],
+  [4, 5, false],
 ]) {
   const race = new Race('車手', model, count, assist),
     d = race.player;
@@ -107,6 +246,7 @@ for (const [model, count, assist] of [
       1,
     );
     if (race.canBoost() && p.safe > 106) race.ignite();
+    if (race.canSpiral() && p.spiralSafe > 127) race.ignite();
     race.step(dt, { throttle: true, brake: !assist && d.v > p.safe * 1.03, steer });
     if (i % 120 === 0) {
       assert.ok(Math.abs(d.x) < point(d.s).w - 1.48);
@@ -119,6 +259,7 @@ for (const [model, count, assist] of [
   assert.equal(race.events.filter((q) => q === 'lap').length, count - 1);
   assert.equal(race.order.length, 6);
   assert.ok(race.boosts > 0);
+  if (cars[model].spiral) assert.ok(race.spirals > 0);
   assert.ok(Math.abs(d.end - d.laps.reduce((a, b) => a + b, 0)) < 0.00001);
   assert.equal(race.order[d.rank - 1], d);
   assert.equal(new Set(race.all.map((q) => q.rank)).size, 6);
@@ -137,3 +278,156 @@ for (const [model, count, assist] of [
     '| P' + d.rank,
   );
 }
+for (const id of ['tokyo', 'hakone']) {
+  selectCircuit(id);
+  const start = point(0),
+    end = point(L);
+  assert.equal(venue.id, id);
+  assert.equal(new URL(venue.link).searchParams.get('travelmode'), 'driving');
+  let top = 0;
+  for (let s = 0; s < L; s += 1.5) {
+    const p = point(s),
+      next = point(s + 1.5);
+    assert.ok(p.w > 5.5 && Number.isFinite(p.k) && p.safe > 0 && Math.abs(p.slope) < 0.14);
+    const len = Math.hypot(next.x - p.x, next.z - p.z, next.y - p.y);
+    assert.ok(len > 1.35 && len < 1.52, 'Continuity at ' + s + ' m');
+    top = Math.max(top, p.y);
+  }
+  if (venue.open) {
+    assert.ok(L > 16600 && L < 16700);
+    assert.equal(wrap(L + 1), L);
+    assert.equal(gap(L - 1), L - 1);
+    assert.ok(Math.abs(top - 874) < 0.3 && Math.abs(start.y - 97) < 1 && Math.abs(end.y - 735) < 1);
+    assert.ok(Math.hypot(start.x - end.x, start.z - end.z) > 7600);
+    assert.ok(
+      venue.data.sight.length > 0 && venue.data.sight.every((x) => x > L - 500 && x < L + 0.05),
+    );
+    assert.equal(street(L)[1], '蘆之湖');
+    assert.ok(new Race('B', 3, 15).count === 1);
+  } else {
+    assert.ok(venue.wet && L > 17600 && L < 17700);
+    assert.equal(wrap(L), 0);
+    assert.deepEqual(start, end);
+    assert.ok(Math.abs(gap(L - 1) + 1) < 0.01);
+    for (const label of ['台場', '彩虹大橋', '芝浦', '銀座', '辰巳', '東京灣岸線'])
+      assert.ok(venue.data.sectors.some((x) => x[1] === label));
+    for (const count of [3, 5, 10, 15]) assert.equal(new Race('A', 3, count).count, count);
+  }
+  for (const model of [0, 1, 2, 3, 4, 5, 6]) {
+    const r = new Race('車手', model, 3, true),
+      d = r.player;
+    assert.equal(r.count, venue.open ? 1 : 3);
+    assert.equal(r.all.length, 6);
+    for (let i = 0; i < 120 * 900 * r.count && d.end === null; i++) {
+      const p = point(d.s);
+      if (r.canBoost() && p.safe > 98) r.ignite();
+      if (r.canSpiral() && p.spiralSafe > 90) r.ignite();
+      r.step(dt, {
+        throttle: true,
+        steer: clamp(-d.x * 0.109 - d.side * 0.05 + p.k * d.v * d.v * 0.001, -1, 1),
+      });
+      if (i % 120 === 0) assert.ok(d.v >= 0 && Number.isFinite(d.v) && d.lap <= r.count);
+    }
+    assert.ok(d.end > 0 && d.rank >= 1 && d.rank <= 6);
+    assert.equal(d.laps.length, r.count);
+    assert.ok(Math.abs(d.laps.reduce((a, b) => a + b, 0) - d.end) < 0.002);
+    assert.ok(d.s >= L * r.count);
+    if (model <= 2) assert.equal(r.spirals, 0);
+    if (!venue.open && model > 2) assert.ok(r.spirals > 0);
+    console.log(venue.name, d.car.name, r.count, time(d.end), r.spirals, 'spirals');
+  }
+}
+for (const id of ['west', 'sea']) {
+  selectCircuit(id);
+  const sea = id === 'sea';
+  assert.equal(venue.id, id);
+  assert.ok(Math.abs(L - (sea ? 58339 : 9429)) < 2);
+  assert.deepEqual(point(0), point(L));
+  const { sectors, buildings, center } = venue.data;
+  assert.ok(buildings.length > 2000);
+  assert.equal(new Set(center.map((a) => a.slice(0, 2).join('/'))).size, center.length);
+  assert.equal(new URL(venue.link).searchParams.get('travelmode'), 'driving');
+  let cursor = -1;
+  for (const label of sea
+    ? [
+        '南豐紗廠',
+        '荃灣路',
+        '青衣西北',
+        '青馬大橋',
+        '馬灣',
+        '汲水門',
+        '北大嶼山',
+        '香港國際機場',
+        '屯門赤鱲角隧道',
+        '龍富路',
+        '皇珠路',
+        '青山灣',
+        '大欖',
+        '深井',
+        '汀九',
+        '南豐紗廠',
+      ]
+    : [
+        '皇后像廣場',
+        '蘭桂坊',
+        '大館',
+        '堅道',
+        '般咸道',
+        '香港大學',
+        '山道',
+        '山道天橋',
+        '干諾道西',
+        '中山紀念公園',
+        '干諾道中',
+        '皇后像廣場',
+      ]) {
+    const k = sectors.findIndex(([s, v], i) => i > cursor && v.includes(label));
+    assert.ok(k > cursor, label);
+    cursor = k;
+  }
+  for (let i = 0; i < L; i += 1.5) {
+    const a = point(i),
+      b = point(i + 1.5);
+    const length = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+    assert.ok(
+      length > 1.34 && length < 1.51 && a.w > 5.5 && a.safe >= 9.9 && Math.abs(a.slope) < 0.19,
+      id + ' near ' + i,
+    );
+  }
+  assert.ok(sea ? point(33400).y < -45 && point(7730).y > 69 : point(5900).y - point(6510).y > 30);
+  for (const model of [5, 6]) {
+    const r = new Race('測試', model, 1, true),
+      d = r.player;
+    for (let i = 0; i < 120 * 1600 && d.end === null; i++) {
+      const p = point(d.s);
+      if (r.canBoost() && p.safe > 89) r.ignite();
+      if (r.canSpiral() && p.spiralSafe > 89) r.ignite();
+      r.step(dt, {
+        throttle: true,
+        steer: clamp(-d.x * 0.109 - d.side * 0.05 + p.k * d.v * d.v * 0.001, -1, 1),
+      });
+    }
+    assert.ok(
+      d.end > 0 &&
+        r.all.length === 6 &&
+        d.laps.length === 1 &&
+        d.s >= L &&
+        r.order[d.rank - 1] === d,
+    );
+    console.log(
+      venue.name,
+      d.car.name,
+      time(d.end),
+      r.boosts,
+      'boosts',
+      r.spirals,
+      'spirals',
+      d.rank,
+      'of 6',
+    );
+    if (sea) assert.ok(r.spirals > 0);
+  }
+}
+selectCircuit('hk');
+assert.ok(L > 7240 && L < 7260);
+console.log('Return to Hong Kong, all OK.');

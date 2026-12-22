@@ -1,102 +1,239 @@
-// Track coordinates: X east, Z south, metres. The signed normal points right.
-// Both AI and player run on this closed, distance-parametrised centreline.
+// World axes in metres: +X east, +Z south, positive offset on driver's right.
 import hk from './data/hk.json' with { type: 'json' };
+import tokyo from './data/tokyo.json' with { type: 'json' };
+import hakone from './data/hakone.json' with { type: 'json' };
+import west from './data/west.json' with { type: 'json' };
+import sea from './data/sea.json' with { type: 'json' };
 export { hk };
+const hkDriving = (a, stops) =>
+  'https://www.google.com/maps/dir/?api=1&hl=zh-HK&origin=' +
+  a +
+  '&destination=' +
+  a +
+  '&waypoints=' +
+  stops.join('%7C') +
+  '&travelmode=driving';
 export const clamp = (x, l, h) => Math.min(h, Math.max(l, x)),
   mix = (a, b, f) => a + (b - a) * f;
-const P = hk.center,
-  D = [0],
-  n = P.length;
-for (let i = 1; i <= n; i++)
-  D.push(D[i - 1] + Math.hypot(P[i % n][0] - P[i - 1][0], P[i % n][1] - P[i - 1][1]));
-export const L = D[n],
-  wrap = (s) => ((s % L) + L) % L;
+const dirs = 'https://www.google.com/maps/dir/?api=1&';
+const base = {
+  id: 'hk',
+  name: '香港島北街道賽道',
+  short: '香港島北',
+  en: 'HONG KONG ISLAND NORTH',
+  area: '港島北',
+  tag: '黃昏　晴天',
+  data: hk,
+  origin: [114.16, 22.28],
+  scale: [103053, -110742],
+  link: 'https://www.google.com/maps/@22.28057,114.17867,15z?hl=zh-HK',
+};
+export const venues = [
+  base,
+  {
+    id: 'west',
+    name: '港島西高速賽',
+    short: '港島西',
+    en: 'HONG KONG ISLAND WEST',
+    area: '中西區',
+    tag: '14:00　晴朗',
+    data: west,
+    hkNew: true,
+    link: hkDriving('22.281384,114.160277', [
+      '22.280768,114.155070',
+      '22.282016,114.153868',
+      '22.281705,114.151558',
+      '22.284408,114.142635',
+      '22.284485,114.135767',
+      '22.281546,114.131552',
+      '22.287880,114.136098',
+      '22.287881,114.150634',
+    ]),
+  },
+  {
+    id: 'sea',
+    name: '青馬大橋高速賽',
+    short: '青馬大橋',
+    en: 'TSING MA BRIDGE',
+    area: '新界西及離島',
+    tag: '18:00　微雲晚霞',
+    data: sea,
+    hkNew: true,
+    sea: true,
+    link: hkDriving('22.374440,114.109976', [
+      '22.368254,114.111111',
+      '22.360272,114.090856',
+      '22.349237,114.067545',
+      '22.289969,113.949577',
+      '22.313168,113.937126',
+      '22.349880,113.957190',
+      '22.387053,113.969008',
+      '22.361593,114.045448',
+    ]),
+  },
+  {
+    id: 'tokyo',
+    name: '東京灣岸高速賽',
+    short: '東京灣岸',
+    en: 'TOKYO BAYSIDE',
+    area: '東京都',
+    tag: '20:00　雨後濕地',
+    data: tokyo,
+    wet: true,
+    link:
+      dirs +
+      'origin=35.6352125,139.7714797&destination=35.6352125,139.7714797&waypoints=35.6550386,139.7600898%7C35.6585094,139.8085318%7C35.6392005,139.7992151&travelmode=driving',
+  },
+  {
+    id: 'hakone',
+    name: '箱根山岳極速賽',
+    short: '箱根山岳',
+    en: 'HAKONE HILL CLIMB',
+    area: '神奈川縣',
+    tag: '06:00　晴有薄霧',
+    data: hakone,
+    open: true,
+    link:
+      dirs +
+      'origin=35.2335336,139.1043474&destination=35.1989431,139.0296486&waypoints=35.2441665,139.0600552%7C35.237823,139.046851%7C35.217497,139.0384854&travelmode=driving',
+  },
+];
+const ramp = (s, a, b) => 0.5 - 0.5 * Math.cos(Math.PI * clamp((s - a) / (b - a), 0, 1));
+export let venue = base,
+  L;
+let ds, N, table, at, corners;
+export function wrap(s) {
+  return venue.open ? clamp(s, 0, L) : ((s % L) + L) % L;
+}
+export function gap(s) {
+  return venue.open ? s : wrap(s + L / 2) - L / 2;
+}
 export function street(s) {
   const d = wrap(s),
-    rows = hk.sectors;
+    rows = venue.data.sectors;
   let i = rows.length - 1;
   while (i > 0 && rows[i][0] > d) i--;
   return rows[i];
 }
-const N = Math.round(L / 2),
-  ds = L / N,
+export function selectCircuit(id = 'hk') {
+  const next = venues.find((v) => v.id === id);
+  if (!next) throw new Error('Unknown circuit');
+  if (venue === next && table) return;
+  venue = next;
+  const P = venue.data.center,
+    open = !!venue.open,
+    wet = venue.wet,
+    original = venue === base,
+    n = P.length - (open ? 1 : 0),
+    D = [0];
+  for (let i = 1; i <= n; i++) {
+    const a = P[i - 1],
+      b = P[i % P.length];
+    D.push(D[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1], original ? 0 : b[2] - a[2]));
+  }
+  L = D[n];
+  N = Math.round(L / 2);
+  ds = L / N;
   table = [];
-const ramp = (s, a, b) => 0.5 - 0.5 * Math.cos(Math.PI * clamp((s - a) / (b - a), 0, 1));
-for (let i = 0, j = 0; i < N; i++) {
-  const s = i * ds;
-  while (D[j + 1] <= s) j++;
-  const a = P[j],
-    b = P[(j + 1) % n],
-    f = (s - D[j]) / (D[j + 1] - D[j]);
-  const y =
-    1.45 * (ramp(s, 2580, 3110) - ramp(s, 3290, 3760)) +
-    6.5 * (ramp(s, 5490, 5740) - ramp(s, 5880, 6120)) +
-    1.75 * (ramp(s, 6150, 6370) - ramp(s, 6450, 6660)) +
-    0.12 * Math.sin((12 * Math.PI * i) / N);
-  table.push({
-    s,
-    x: mix(a[0], b[0], f),
-    y,
-    z: mix(a[1], b[1], f),
-    w: 9.7 + 1.1 * (ramp(s, 3680, 3960) - ramp(s, 6540, 6800)),
+  corners = [];
+  for (let i = 0, j = 0; i < N + (open ? 1 : 0); i++) {
+    const s = i * ds;
+    while (j < n - 1 && D[j + 1] <= s) j++;
+    const a = P[j],
+      b = P[(j + 1) % P.length],
+      f = (s - D[j]) / (D[j + 1] - D[j]);
+    const y = original
+      ? 1.45 * (ramp(s, 2580, 3110) - ramp(s, 3290, 3760)) +
+        6.5 * (ramp(s, 5490, 5740) - ramp(s, 5880, 6120)) +
+        1.75 * (ramp(s, 6150, 6370) - ramp(s, 6450, 6660)) +
+        0.12 * Math.sin((12 * Math.PI * i) / N)
+      : mix(a[2], b[2], f);
+    const w = venue.hkNew
+      ? venue.sea
+        ? 5.85 -
+          0.32 * (ramp(s, 227, 256) - ramp(s, 290, 348)) +
+          2.48 * (ramp(s, 870, 1290) - ramp(s, 39800, 40135)) -
+          1.51 * (ramp(s, 25150, 25550) - ramp(s, 28900, 29860)) +
+          1.1 * (ramp(s, 56030, 56270) - ramp(s, 57100, 57480))
+        : 5.65 + 2.14 * (ramp(s, 6440, 6700) - ramp(s, 9090, 9220))
+      : original
+        ? 9.7 + 1.1 * (ramp(s, 3680, 3960) - ramp(s, 6540, 6800))
+        : open
+          ? 5.75 + 0.51 * (1 - ramp(s, 200, 550)) + 0.6 * ramp(s, L - 640, L - 410)
+          : 7.65 + 1.5 * (ramp(s, 13280, 13450) - ramp(s, 15100, 15450));
+    table.push({ s, x: mix(a[0], b[0], f), y, z: mix(a[1], b[1], f), w });
+  }
+  at = open ? (i) => table[clamp(i, 0, N)] : (i) => table[(i + N) % N];
+  const step = open || venue.hkNew ? 2 : 4;
+  table.forEach((p, i) => {
+    const u = at(i - step),
+      v = at(i + step),
+      d = Math.max(0.0001, Math.hypot(v.x - u.x, v.z - u.z));
+    p.fx = (v.x - u.x) / d;
+    p.fz = (v.z - u.z) / d;
+    p.slope = (v.y - u.y) / d;
+  });
+  table.forEach((p, i) => {
+    const a = at(i - (open ? 2 : 5)),
+      b = at(i + (open ? 2 : 5));
+    p.k = Math.atan2(a.fx * b.fz - a.fz * b.fx, a.fx * b.fx + a.fz * b.fz) / (ds * (open ? 4 : 10));
+    const lateral = wet ? 25 : open ? 26.4 : 31;
+    p.spiralSafe = Math.min(196, Math.sqrt(lateral / Math.max(0.0001, Math.abs(p.k))));
+    p.limit = clamp(p.spiralSafe, open || venue.hkNew ? 10 : wet ? 14 : 22, 150);
+    p.safe = p.ai = p.limit;
+  });
+  // Propagate braking envelopes backwards from each bend. Two passes join the loop.
+  for (let i = table.length * (open ? 1 : 2) - 1; i >= 0; i--) {
+    const k = i % table.length,
+      p = table[k],
+      b = at(k + 1);
+    p.safe = Math.min(p.safe, Math.sqrt(b.safe * b.safe + 2 * (wet ? 17 : open ? 17.5 : 20) * ds));
+    p.ai = Math.min(p.ai, Math.sqrt(b.ai * b.ai + 2 * (wet ? 15 : open ? 15 : 17) * ds));
+    p.spiralSafe = Math.min(
+      p.spiralSafe,
+      Math.sqrt(b.spiralSafe * b.spiralSafe + 2 * (wet ? 19 : open ? 19 : 24) * ds),
+    );
+  }
+  table.forEach((p, i) => {
+    if (p.limit < 98 && p.limit <= at(i - 1).limit && p.limit < at(i + 1).limit) {
+      const last = corners.at(-1);
+      if (last && p.s - last.s < (open ? 32 : 72) && last.k * p.k > 0) {
+        if (p.limit < last.limit) corners.pop();
+        else return;
+      }
+      corners.push(p);
+    }
   });
 }
-const at = (i) => table[(i + N) % N];
-table.forEach((p, i) => {
-  const u = at(i - 4),
-    v = at(i + 4),
-    d = Math.hypot(v.x - u.x, v.z - u.z);
-  p.fx = (v.x - u.x) / d;
-  p.fz = (v.z - u.z) / d;
-  p.slope = (v.y - u.y) / d;
-});
-table.forEach((p, i) => {
-  const a = at(i - 5),
-    b = at(i + 5);
-  p.k = Math.asin(a.fx * b.fz - a.fz * b.fx) / (ds * 10);
-  p.limit = clamp(Math.sqrt(31 / Math.max(0.0001, Math.abs(p.k))), 22, 150);
-});
-const corners = [];
-table.forEach((p, i) => {
-  p.safe = p.limit;
-  p.ai = p.limit;
-  for (let k = 1; k <= 165; k++) {
-    const b = at(i + k);
-    p.safe = Math.min(p.safe, Math.sqrt(b.limit * b.limit + 2 * 20 * k * ds));
-    p.ai = Math.min(p.ai, Math.sqrt(b.limit * b.limit + 2 * 17 * k * ds));
-  }
-  if (p.limit < 98 && p.limit <= at(i - 1).limit && p.limit < at(i + 1).limit) {
-    let last = corners.at(-1);
-    if (last && p.s - last.s < 72 && last.k * p.k > 0) {
-      if (p.limit < last.limit) corners.pop();
-      else return;
-    }
-    corners.push(p);
-  }
-});
+selectCircuit();
 export function bend(s) {
-  const d = wrap(s);
-  let c = corners.find((c) => c.s >= d - 6) || corners[0];
-  return { length: c.s - d + (c.s < d - 6 ? L : 0), k: c.k, limit: c.limit };
+  const d = wrap(s),
+    c = corners.find((c) => c.s >= d - 6) || (venue.open ? null : corners[0]);
+  return c
+    ? { length: c.s - d + (c.s < d - 6 ? L : 0), k: c.k, limit: c.limit }
+    : { length: Infinity, k: 0, limit: 0 };
 }
 export function point(s, r = 0) {
-  const fi = wrap(s) / ds,
-    i = fi | 0,
+  const a = wrap(s),
+    fi = a / ds,
+    i = Math.min(N, fi | 0),
     f = fi - i,
     p = at(i),
     q = at(i + 1);
   const fx = mix(p.fx, q.fx, f),
-    fz = mix(p.fz, q.fz, f);
+    fz = mix(p.fz, q.fz, f),
+    extra = venue.open ? s - a : 0;
   return {
-    x: mix(p.x, q.x, f) - r * fz,
-    y: mix(p.y, q.y, f),
-    z: mix(p.z, q.z, f) + r * fx,
+    x: mix(p.x, q.x, f) - r * fz + extra * fx,
+    y: mix(p.y, q.y, f) + extra * p.slope,
+    z: mix(p.z, q.z, f) + r * fx + extra * fz,
     fx,
     fz,
     slope: p.slope,
-    k: p.k,
+    k: extra ? 0 : p.k,
     w: p.w,
     safe: p.safe,
+    spiralSafe: p.spiralSafe,
     ai: p.ai,
   };
 }
@@ -143,6 +280,69 @@ export const cars = [
     jet: 118,
     life: 3.9,
   },
+  {
+    name: 'ν-Asurada AKF-0',
+    zh: '新阿斯拉達 AKF-0',
+    no: '01',
+    tag: '螺旋升壓',
+    team: 'SUGO GIO',
+    color: '#51daff',
+    stats: [94, 96, 95, 94, 95, 99],
+    v: 412,
+    acc: 21.1,
+    grip: 40.1,
+    brake: 34.1,
+    jet: 126,
+    life: 3.6,
+    spiral: { life: 2.2, jet: 113, thrust: 35 },
+  },
+  {
+    name: 'Ogre AN-21',
+    zh: '凰呀 AN-21',
+    no: '05',
+    tag: '螺旋升壓',
+    team: 'AOI ZIP',
+    color: '#f74490',
+    stats: [98, 94, 88, 89, 91, 100],
+    v: 425,
+    acc: 20.3,
+    grip: 37.8,
+    brake: 32.9,
+    jet: 133,
+    life: 3.4,
+    spiral: { life: 2.2, jet: 119, thrust: 38 },
+  },
+  {
+    name: 'Zenith Asurada AKF-S0/G',
+    no: 'S',
+    badge: 'S0/G',
+    tag: '螺旋升壓',
+    team: 'SUGO GIO',
+    color: '#9beaf9',
+    stats: [97, 98, 94, 92, 94, 100],
+    v: 421,
+    acc: 21.55,
+    grip: 39.3,
+    brake: 33.8,
+    jet: 130,
+    life: 3.5,
+    spiral: { life: 2.2, jet: 121, thrust: 39 },
+  },
+  {
+    name: 'Phoenix Ogre AA-1',
+    zh: '鳳·凰呀 AA-1',
+    badge: 'AA-1',
+    tag: '螺旋升壓',
+    color: '#ee80fa',
+    stats: [99, 95, 89, 90, 93, 100],
+    v: 428,
+    acc: 20.65,
+    grip: 38.2,
+    brake: 33.65,
+    jet: 134,
+    life: 3.4,
+    spiral: { life: 2.2, jet: 120, thrust: 39.5 },
+  },
 ];
 export const modes = [
   {
@@ -180,9 +380,12 @@ export const modes = [
   },
 ];
 export const threshold = 220,
-  cooldown = 12;
+  cooldown = 12,
+  queueTime = 2,
+  linkTime = 1.5;
+const tick = (v, dt) => (v <= dt + 1e-9 ? 0 : v - dt);
 export function drivetrain(v) {
-  const km = v * 3.6,
+  const km = Math.min(640, v * 3.6),
     gears = [0, 84, 157, 225, 292, 362, 435, 640];
   let g = 1;
   while (km > gears[g] && g < 7) g++;
@@ -204,13 +407,28 @@ export function time(t) {
     String(a % 1000).padStart(3, '0')
   );
 }
-const grid = [
-  ['K. LAM', 1],
-  ['R. CHAN', 2],
-  ['A. WONG', 0],
-  ['S. MAK', 2],
-  ['T. YIP', 1],
-];
+const grid = ['K. LAM', 'R. CHAN', 'A. WONG', 'S. MAK', 'T. YIP'];
+// Five opponents, all different. The two new cars meet in each event.
+// Rotate the remaining place among the original cars by circuit.
+function gridFor(selected) {
+  const order = venue.open ? [2, 0, 1] : venue.wet ? [1, 0, 2] : [0, 2, 1];
+  return [6, 5, 3, 4, ...order]
+    .filter((id) => id !== selected)
+    .slice(0, 5)
+    .reverse();
+}
+// In the Zenith model the split tailplanes swing outboard and the exhausts telescope.
+// Reserve their physical envelope, including the intermediate positions of the wings.
+function halfWidth(d) {
+  // AA-1 expands to 3.084 m when the two outer wings stand upright.
+  if (d.model === 6) return 1.49 + 0.06 * d.twist;
+  if (d.model !== 5) return 1.49;
+  return 1.59 + 0.05 * d.twist + 0.153 * Math.sin(Math.PI * d.twist);
+}
+function halfLength(d) {
+  if (d.model === 6) return 2.65 + 0.05 * d.ext + 0.09 * d.twist;
+  return d.model === 5 ? 2.63 + 0.036 * d.ext + 0.044 * d.twist : 2.6;
+}
 function driver(id, name, model) {
   return {
     id,
@@ -225,6 +443,12 @@ function driver(id, name, model) {
     max: 0,
     steer: 0,
     boost: 0,
+    spiral: 0,
+    link: 0,
+    queued: false,
+    twist: 0,
+    helixPhase: 0,
+    flame: 0,
     cd: 0,
     ext: 0,
     mode: 0,
@@ -246,13 +470,15 @@ function driver(id, name, model) {
 export class Race {
   constructor(name, model, laps, assist = true) {
     this.player = driver(5, name, model);
-    this.all = [...grid.map(([name, model], i) => driver(i, name, model)), this.player];
+    this.all = [...gridFor(model).map((id, i) => driver(i, grid[i], id)), this.player];
     this.assist = assist;
-    this.count = laps;
+    this.count = venue.open ? 1 : laps;
+    this.venue = venue;
     this.t = 0;
     this.finished = [];
     this.hits = 0;
     this.boosts = 0;
+    this.spirals = 0;
     this.events = [];
     this.contacts = new Map();
     this.rank();
@@ -264,9 +490,40 @@ export class Race {
     this.order.forEach((a, i) => (a.rank = i + 1));
   }
   canBoost(d = this.player) {
-    return d.boost <= 0 && d.cd <= 0 && d.v * 3.6 >= threshold && d.end === null;
+    return (
+      d.boost <= 0 && !d.spiral && !d.link && d.cd <= 0 && d.v * 3.6 >= threshold && d.end === null
+    );
+  }
+  canSpiral(d = this.player) {
+    return (
+      !!d.car.spiral &&
+      d.end === null &&
+      !d.queued &&
+      !d.spiral &&
+      ((d.boost > 0 && d.boost <= queueTime + 1e-9) || d.link > 0)
+    );
+  }
+  // A second input may reserve the handover. It cannot truncate or stack
+  // with first-stage thrust. A late input is accepted only while the pods are open.
+  startSpiral(d) {
+    if (!d.car.spiral || d.boost || d.spiral || d.end !== null || !(d.queued || d.link))
+      return false;
+    d.queued = false;
+    d.link = d.cd = 0;
+    d.spiral = d.car.spiral.life;
+    if (d === this.player) {
+      this.spirals++;
+      this.events.push('spiral');
+    }
+    return true;
   }
   ignite(d = this.player) {
+    if (this.canSpiral(d)) {
+      if (d.link > 0) return this.startSpiral(d);
+      d.queued = true;
+      if (d === this.player) this.events.push('armed');
+      return true;
+    }
     if (!this.canBoost(d)) return false;
     d.boost = d.car.life;
     if (d === this.player) {
@@ -282,10 +539,36 @@ export class Race {
     d.hit = Math.max(0, d.hit - dt);
     d.flash = Math.max(0, d.flash - dt);
     if (d.boost > 0) {
-      d.boost = Math.max(0, d.boost - dt);
-      if (!d.boost) d.cd = cooldown;
-    } else d.cd = Math.max(0, d.cd - dt);
-    d.ext = mix(d.ext, d.boost > 0 ? 1 : 0, 1 - Math.exp(-dt * 10));
+      d.boost = tick(d.boost, dt);
+      if (!d.boost) {
+        if (d.queued) this.startSpiral(d);
+        else {
+          d.cd = cooldown;
+          if (d.car.spiral) d.link = linkTime;
+        }
+      }
+    } else if (d.spiral > 0) {
+      d.spiral = tick(d.spiral, dt);
+      if (!d.spiral) d.cd = cooldown;
+    } else {
+      d.cd = tick(d.cd, dt);
+      d.link = tick(d.link, dt);
+    }
+    if (d.car.spiral) {
+      const open = !!(d.boost || d.spiral || d.link);
+      d.twist = clamp(d.twist + (d.spiral ? dt / 0.55 : -dt / 0.38), 0, 1);
+      // Use time spent spinning, not race time, so a late boost cannot snap the iris.
+      if (d.model === 5 || d.model === 6) d.helixPhase = d.twist > 0 ? d.helixPhase + dt * 4.8 : 0;
+      d.ext = clamp(d.ext + (open ? dt / 1.25 : -dt / 0.74), 0, 1);
+      d.flame = mix(
+        d.flame,
+        d.spiral || d.boost ? Math.min(1, d.ext * 2.4) : 0,
+        1 - Math.exp(-dt * 15),
+      );
+    } else {
+      d.ext = mix(d.ext, d.boost > 0 ? 1 : 0, 1 - Math.exp(-dt * 10));
+      d.flame = d.ext;
+    }
     if (d.s >= L * d.lap) {
       let cross = this.t - (d.s - L * d.lap) / Math.max(d.v, 0.001);
       d.laps.push(cross - d.last);
@@ -305,17 +588,24 @@ export class Race {
       c = d.car,
       p = point(d.s),
       throttle = ctrl.throttle ? 1 : 0;
-    d.steer = mix(d.steer, clamp(ctrl.steer || 0, -1, 1), 1 - Math.exp(-dt * (ctrl.steer ? 9.6 : 14)));
-    const grip = c.grip * m.grip,
-      limit = p.safe * Math.sqrt(grip / 38),
-      boost = d.boost > 0;
+    d.steer = mix(
+      d.steer,
+      clamp(ctrl.steer || 0, -1, 1),
+      1 - Math.exp(-dt * (ctrl.steer ? 9.6 : 14)),
+    );
+    const grip = c.grip * m.grip * (venue.wet ? 0.865 : 1),
+      limit = (d.spiral ? p.spiralSafe : p.safe) * Math.sqrt(grip / (venue.wet ? 32.87 : 38)),
+      boost = d.boost > 0 || d.spiral > 0;
     const auto = this.assist && d.v > limit * 1.01,
       brake = !!ctrl.brake;
     d.braking = brake || auto;
     d.draft = this.all.some(
-      (a) => a !== d && a.end == null && a.s - d.s > 5 && a.s - d.s < 35 && Math.abs(d.x - a.x) < 1.95,
+      (a) =>
+        a !== d && a.end == null && a.s - d.s > 5 && a.s - d.s < 35 && Math.abs(d.x - a.x) < 1.95,
     );
-    const max = ((c.v * m.v + (boost ? c.jet : 0)) * (d.draft ? 1.04 : 1)) / 3.6;
+    const max =
+      ((c.v * m.v + (boost ? c.jet : 0) + (d.spiral ? c.spiral.jet : 0)) * (d.draft ? 1.04 : 1)) /
+      3.6;
     const motor = c.acc * m.acc * (d.draft ? 1.17 : 1),
       ratio = d.v / max;
     // A heavily loaded tyre has less grip left for propulsion. After a large
@@ -325,12 +615,13 @@ export class Race {
     const drive =
       clamp(1 - d.recovery * 0.92, 0.08, 1) * clamp(1 - Math.max(0, load - 0.79) * 0.53, 0.22, 1);
     let acc =
-      drive * (throttle * motor * (1.06 - 0.2 * ratio) + (boost ? 23 : 0)) -
+      drive *
+        (throttle * motor * (1.06 - 0.2 * ratio) + (d.spiral ? c.spiral.thrust : boost ? 23 : 0)) -
       (motor * 0.84 * ratio * ratio + 0.48);
     acc -= Math.min(23, Math.max(0, load - 1.18) * 9.3);
     acc -= Math.abs(d.steer) * Math.min(3, d.v * 0.035) + p.slope * 9.81;
     if (auto) acc = -Math.min(c.brake * m.brake, 20 + 4 * (d.v - limit));
-    if (brake) acc = -c.brake * m.brake - 3.2 * ratio;
+    if (brake) acc = -c.brake * m.brake * (venue.wet ? 0.85 : 1) - 3.2 * ratio;
     if (d.v > max) acc = Math.min(-9, acc);
     d.v = clamp(d.v + acc * dt, 0, Math.max(d.v, max));
     // Lateral tyre force budget in the moving road frame, including slip and camber loss.
@@ -352,7 +643,7 @@ export class Race {
       Math.atan2(d.side, Math.max(22, d.v)) * (1 + d.slip * 0.29) + d.steer * 0.068 * blend,
       1 - Math.exp(-dt * 11),
     );
-    const edge = p.w - 1.49;
+    const edge = p.w - halfWidth(d);
     if (Math.abs(d.x) > edge) {
       const dir = Math.sign(d.x);
       d.x = edge * dir;
@@ -369,14 +660,17 @@ export class Race {
     }
   }
   impact(power) {
+    const d = this.player;
+    if (power > 0.22 && (d.boost > 0 || d.spiral > 0 || d.link > 0)) {
+      d.queued = false;
+      d.boost = d.spiral = d.link = 0;
+      this.events.push('interrupted');
+      d.cd = cooldown;
+    }
     if (this.player.flash > 0) return;
     this.hits++;
     this.player.flash = 0.24;
     this.events.push('hit');
-    if (power > 0.22 && this.player.boost > 0) {
-      this.player.boost = 0;
-      this.player.cd = cooldown;
-    }
   }
   ai(d, dt) {
     const p = point(d.s),
@@ -384,7 +678,10 @@ export class Race {
     const pace = [0.989, 0.965, 1.03, 0.927, 0.979][d.id],
       future = point(d.s + Math.max(8, d.v * 0.43));
     const top = c.v * 0.257 * pace,
-      goal = Math.min(top + (d.boost > 0 ? 26 : 0), p.ai * pace * Math.sqrt(c.grip / 38));
+      goal = Math.min(
+        top + (d.spiral ? 54 : d.boost > 0 ? 26 : 0),
+        (d.spiral ? p.spiralSafe : p.ai) * pace * Math.sqrt(c.grip / 38),
+      );
     d.aiWait -= dt;
     let desired =
       [-2.7, 2.6, -0.25, -4.6, 4.9][d.id] +
@@ -393,22 +690,25 @@ export class Race {
     let v = goal;
     for (const o of this.all) {
       if (o === d || o.end != null) continue;
-      const gap = ((o.s - d.s + L * 1.5) % L) - L * 0.5;
-      if (gap > 0 && gap < 44 && Math.abs(o.x - d.x) < 3.45) {
+      const dist = gap(o.s - d.s);
+      if (dist > 0 && dist < 44 && Math.abs(o.x - d.x) < 3.45) {
         if (d.aiWait <= 0) {
           d.aiLane = o.x + (o.x > 1 ? -4.6 : o.x < -1 ? 4.6 : d.x > o.x ? 4.6 : -4.6);
           d.aiWait = 1.4;
         }
-        if (gap < 13) v = Math.min(v, Math.max(6, o.v + (gap - 9) * 1.7));
+        if (dist < 13) v = Math.min(v, Math.max(6, o.v + (dist - 9) * 1.7));
       }
     }
     if (d.aiWait > 0) desired = d.aiLane;
+    if (venue.open || (venue.hkNew && p.w < 6.5)) desired = clamp(desired * 0.78, -3.5, 3.5);
     if (goal > 89 && p.safe > 114 && this.canBoost(d) && (d.s + 500 * d.id) % 1490 < 130)
+      this.ignite(d);
+    if (d.boost < 0.35 && this.canSpiral(d) && p.spiralSafe > 138 && future.safe > 127)
       this.ignite(d);
     const accel = clamp(
       (v - d.v) * 3,
       -29,
-      (c.acc * (0.93 - (d.v / top) * 0.58) + (d.boost > 0 ? 18 : 0)) * pace,
+      (c.acc * (0.93 - (d.v / top) * 0.58) + (d.spiral ? 29 : d.boost > 0 ? 18 : 0)) * pace,
     );
     d.braking = accel < -5;
     d.v = Math.max(0, d.v + accel * dt);
@@ -417,12 +717,15 @@ export class Race {
     d.yaw = Math.atan2(d.side, d.v + 12);
   }
   contact(a, b) {
-    const gap = wrap(b.s - a.s + L / 2) - L / 2;
-    if (Math.abs(gap) > 5.2 || Math.abs(a.x - b.x) > 2.94) return;
+    const dist = gap(b.s - a.s);
+    const length = halfLength(a) + halfLength(b);
+    if (Math.abs(dist) > length) return;
+    const width = halfWidth(a) + halfWidth(b) - 0.04;
+    if (Math.abs(a.x - b.x) > width) return;
     const side = Math.sign(b.x - a.x) || 1,
-      dir = Math.sign(gap) || 1;
-    const overX = 2.94 - Math.abs(a.x - b.x),
-      overS = 5.2 - Math.abs(gap);
+      dir = Math.sign(dist) || 1;
+    const overX = width - Math.abs(a.x - b.x),
+      overS = length - Math.abs(dist);
     const key = a.id * 10 + b.id,
       cool = (this.contacts.get(key) ?? -1) > this.t;
     if (overX < overS * 1.2) {
@@ -469,7 +772,7 @@ export class Race {
         if (a.end == null && b.end == null) this.contact(a, b);
       }
     for (const d of this.all) {
-      let e = point(d.s).w - 1.49;
+      let e = point(d.s).w - halfWidth(d);
       d.x = clamp(d.x, -e, e);
     }
     this.rank();
