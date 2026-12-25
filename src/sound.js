@@ -63,14 +63,16 @@ export function enable(active) {
 export function sound(type) {
   if (!ac || muted) return;
   let t = ac.currentTime;
-  if (type === 'hit' || type === 'boost') {
-    const fx = noise(type === 'hit' ? 290 : 2090, 0.62);
+  if (type === 'hit' || type === 'boost' || type === 'spiral') {
+    const fx = noise(type === 'hit' ? 290 : type === 'spiral' ? 3270 : 2090, 0.62);
     fx.v.gain.setValueAtTime(type === 'hit' ? 0.8 : 0.51, t);
     fx.v.gain.exponentialRampToValueAtTime(0.0001, t + (type === 'hit' ? 0.36 : 1.91));
     fx.n.stop(t + 2);
   }
   const [hz, end, len, vol] = {
     hit: [76, 29, 0.19, 0.24],
+    armed: [660, 990, 0.18, 0.09],
+    spiral: [260, 1950, 0.84, 0.1],
     boost: [180, 1200, 0.46, 0.069],
     count: [521, 521, 0.126, 0.18],
     green: [990, 990, 0.52, 0.155],
@@ -97,11 +99,15 @@ export function motor(d, gas) {
   for (let [a, f, l] of [
     [engine, rev * 0.721, 0.048 + (gas ? 0.027 : 0)],
     [tone, rev * 1.49, 0.076],
-    [whistle, rev * 3.14, 0.009 + d.ext * 0.021],
-    [hiss, 0, d.slip * 0.186 + d.v * 0.00055 + d.ext * 0.25],
+    [whistle, rev * (3.14 + 0.93 * d.twist), 0.009 + d.flame * 0.021 + d.twist * 0.025],
+    [hiss, 0, d.slip * 0.186 + d.v * 0.00055 + d.flame * 0.25 + d.twist * 0.081],
   ]) {
     if (a.o) a.o.frequency.setTargetAtTime(f, t, 0.037);
     volume(a.v, l);
   }
-  hiss.filter.frequency.setTargetAtTime(290 + d.v * 6 + 1450 * d.slip + 1120 * d.ext, t, 0.069);
+  hiss.filter.frequency.setTargetAtTime(
+    290 + d.v * 6 + 1450 * d.slip + 1120 * d.flame + d.twist * 1010,
+    t,
+    0.069,
+  );
 }
