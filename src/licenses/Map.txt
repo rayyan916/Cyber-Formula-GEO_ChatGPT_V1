@@ -11,3 +11,43 @@ This game uses a local east/south grid, a simplified and rounded racing line,
 simplified building and park outlines, road segments and coastline. Building
 heights may be approximate. No Google Maps tiles or Street View panoramas are
 bundled. The separate Google Maps and Street View links require network access.
+
+Tokyo Bay and Hakone • Map data © OpenStreetMap contributors
+https://download.geofabrik.de/asia/japan/kanto.html
+The derived spatial databases src/data/tokyo.json and src/data/hakone.json
+are distributed under the Open Database License (ODbL) 1.0.
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+
+Hakone • 国土地理院の標高タイル（基盤地図情報数値標高モデル DEM10B）を加工して作成
+https://maps.gsi.go.jp/development/ichiran.html
+https://maps.gsi.go.jp/development/demtile.html
+The game profile, scenery grid and horizon are derived, filtered approximations.
+Road heights on bridges, cuttings and underground structures are estimated.
+
+Hong Kong Island West and Tsing Ma Bridge
+© OpenStreetMap contributors, via Geofabrik Hong Kong extract
+https://download.geofabrik.de/asia/china/hong-kong.html
+The OpenStreetMap-derived spatial databases in src/data/{west,sea}.json
+and the corresponding exported route data in routes/ are provided under ODbL 1.0.
+https://www.openstreetmap.org/copyright
+https://opendatacommons.org/licenses/odbl/1-0/
+Terrain source: The Government of the Hong Kong Special Administrative Region,
+Lands Department, 5 m Digital Terrain Model (2019). Resampled and modified.
+https://www.landsd.gov.hk/en/spatial-data/open-data/kf_dtm.html
+Structures, bridge decks, tunnel profiles, sign text, light and traffic direction
+are game approximations. Not suitable for navigation. Google Maps is used for
+route comparison and external links. No Google tiles or imagery are packaged.
+
+Osaka City Express and Kyoto Heritage
+© OpenStreetMap contributors, via Geofabrik Kansai extract.
+https://download.geofabrik.de/asia/japan/kansai.html
+https://www.openstreetmap.org/copyright
+OSM-derived spatial databases in src/data/{osaka,kyoto}.json and the
+corresponding exported track files are made available under ODbL 1.0.
+https://opendatacommons.org/licenses/odbl/1-0/
+地形・標高　国土地理院の標高タイル（DEM10B）を加工して作成
+https://maps.gsi.go.jp/development/demtile.html
+https://maps.gsi.go.jp/help/use.html
+Heights of structures and urban details are modelled. The fixed race line
+differs from live Google Maps road directions. No Google imagery is included.
