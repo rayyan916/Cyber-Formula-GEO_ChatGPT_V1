@@ -1,3 +1,4 @@
+import paintURL from './fonts/Paint.otf';
 import markURL from './fonts/mark.woff2';
 import interURL from './fonts/inter.ttf';
 import displayURL from './fonts/display.woff2';
@@ -6,6 +7,7 @@ export async function loadFonts() {
   await Promise.all(
     [
       ['BodyMark', markURL],
+      ['PaintHan', paintURL],
       ['Detail', interURL],
       ['Race', displayURL],
     ].map(async ([family, url]) => {
