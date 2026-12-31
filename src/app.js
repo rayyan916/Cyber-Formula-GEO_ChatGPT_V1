@@ -1,21 +1,34 @@
+import { reserveGestures, raceKey, fitScreen, setupFullscreen } from './mobile.js';
 import { renderer } from './garage.js';
 import { photo, software } from './lite.js';
 import {
   Race,
   L,
-  hk,
+  venue,
+  selectCircuit,
+  point,
   bend,
   street,
   cars,
+  lineup,
+  SUNSHINE,
+  liftDuration,
+  liftMin,
+  liftRecovery,
+  speedCap,
+  activeCap,
   modes,
   clamp,
   drivetrain,
   time,
   threshold,
   cooldown,
+  queueTime,
+  linkTime,
 } from './race.js';
 import { enable, sound, motor } from './sound.js';
 import { course, miniMap } from './map.js';
+import { lakePanorama } from './lake.js';
 import cover from './cover.webp';
 
 const $ = (id) => document.getElementById(id),
@@ -39,10 +52,11 @@ const storage = {
     } catch {}
   },
 };
-const nextFrame = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+const nextFrame = () =>
+  new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 let game = null,
   track = null,
-  car = 0,
+  car = SUNSHINE,
   laps = 3,
   assist = true,
   stage = 'home',
@@ -66,13 +80,16 @@ let msgTimer = 0,
 const pointer = { steer: 0, gas: false, brake: false },
   keys = new Set(),
   input = { steer: 0, brake: false, throttle: false };
-const state = { az: 35, el: 18, d: 10.27, zoom: 1 };
+const state = { az: 35, el: 18, d: 10.27, zoom: 1, jet: 0, spiral: 0, pose: 0 };
 let spin = false,
   dirty = true,
   best = Infinity;
-const pics = Array.from({ length: 3 }, (_, n) => {
+const paints = cars.map(
+  (v, id) => v.paints?.find((p) => p[0] === storage.get('paint-' + id))?.[0] ?? v.paints?.[0][0],
+);
+const pics = Array.from({ length: cars.length }, (_, n) => {
     const a = new Image();
-    a.src = photo(n);
+    a.src = photo(n, 45, paints[n]);
     return a;
   }),
   coverArt = new Image();
@@ -93,6 +110,11 @@ function wait(txt) {
 }
 function show(page) {
   stage = page;
+  if (page !== 'garage') {
+    clearTimeout(settleTimer);
+    cancelAnimationFrame(railFrame);
+    requestSerial++;
+  }
   document.body.dataset.page = page;
   for (let s of all('.screen')) s.classList.toggle('active', s.id === page);
   if (page === 'race' || page === 'garage') {
@@ -103,7 +125,7 @@ function show(page) {
     paused = false;
     motor(null);
   }
-  if (page === 'track') course($('map'));
+  if (page === 'track') chooseTrack(firstCourse ? 'kowloon' : venue.id);
   $('pause').hidden = true;
   $('manual').hidden = true;
   put('notice', '');
@@ -139,10 +161,23 @@ tap('downloadMap', () => {
     new Blob(
       [
         JSON.stringify({
-          ...hk,
-          credit: '© OpenStreetMap contributors • ODbL 1.0',
+          ...venue.data,
+          credit:
+            '© OpenStreetMap contributors • ODbL 1.0' +
+            (venue.expedition
+              ? ' / Mapzen Terrain Tiles, adapted'
+              : venue.kansai
+                ? ' / 国土地理院 標高タイル DEM10B 加工'
+                : venue.hkNew
+                  ? ' / 香港地政總署 5 米數碼地形模型（2019）加工'
+                  : venue.open
+                    ? ' / 國土地理院 標高タイル DEM10B 加工'
+                    : ''),
           source: 'https://www.openstreetmap.org/copyright',
-          projection: 'x=(lon-114.16)*103053; z=(22.28-lat)*110742',
+          projection:
+            venue.id !== 'hk'
+              ? 'xz=(lonlat-origin)*scale; height in metres'
+              : 'x=(lon-114.16)*103053; z=(22.28-lat)*110742',
         }),
       ],
       { type: 'application/json' },
@@ -150,7 +185,7 @@ tap('downloadMap', () => {
   );
   const link = document.createElement('a');
   link.href = href;
-  link.download = 'hk.json';
+  link.download = venue.id + '.json';
   document.body.append(link);
   link.click();
   link.remove();
@@ -162,23 +197,9 @@ tap('closeHelp', () => ($('manual').hidden = true));
 $('manual').addEventListener('click', (e) => {
   if (e.target === $('manual')) $('manual').hidden = true;
 });
-tap('full', async () => {
-  try {
-    if (document.fullscreenElement || document.webkitFullscreenElement) {
-      await (document.exitFullscreen?.() || document.webkitExitFullscreen?.());
-      return;
-    }
-    let el = document.documentElement,
-      fn = el.requestFullscreen || el.webkitRequestFullscreen;
-    if (!fn) throw Error();
-    await fn.call(el);
-    try {
-      await screen.orientation.lock('landscape');
-    } catch {}
-  } catch {
-    say('此瀏覽器未能全螢幕顯示，請橫置裝置。');
-  }
-});
+setupFullscreen($, say);
+const driving = () => stage === 'race' && !busy && !paused && $('screenHelp').hidden;
+reserveGestures(driving);
 function nameCount() {
   put('amount', $('name').value.length + ' / 16');
   $('name').setCustomValidity('');
@@ -208,7 +229,31 @@ function setSpin(x) {
   $('rotate').setAttribute('aria-pressed', String(x));
   $('rotate').querySelector('span').textContent = x ? '停止旋轉' : '自動旋轉';
 }
+let demoTime = 0,
+  demoDir = -1;
+function endDemo() {
+  demoTime = 0;
+  Object.assign(state, { lift: 0, suction: 0, fanPhase: 0, bank: 0 });
+  put('liftDemoLabel', '凌空過彎');
+  $('liftDemo').setAttribute('aria-pressed', 'false');
+  dirty = true;
+}
+function demo() {
+  if (!cars[car].lifting || busy) return;
+  if (demoTime) {
+    endDemo();
+    return;
+  }
+  demoDir = -demoDir;
+  demoTime = liftDuration;
+  $('liftDemo').setAttribute('aria-pressed', 'true');
+  put('liftDemoLabel', '風扇吸附');
+  sound('lock');
+  dirty = true;
+}
+tap('liftDemo', demo);
 function resetView(az = 35) {
+  endDemo();
   Object.assign(state, { az, el: 18, d: 10.27, zoom: 1 });
   setSpin(false);
   put('preset', az === 180 ? '車頭視角' : '車尾視角');
@@ -217,19 +262,155 @@ function resetView(az = 35) {
 tap('rotate', () => setSpin(!spin));
 tap('preset', () => resetView($('preset').textContent === '車頭視角' ? 0 : 180));
 tap('resetView', () => resetView());
-function choose(i) {
-  car = (i + 3) % 3;
+const forms = all('#forms button');
+function setPose(n) {
+  if (n === 2 && !cars[car].spiral) return;
+  if (n === 2 && state.spiral === 0) state.phase = 0;
+  state.pose = n;
+  forms.forEach((el, j) => el.setAttribute('aria-pressed', String(j === n)));
+  if (lite || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    state.jet = Number(n >= 1);
+    state.spiral = Number(n === 2);
+  }
+  dirty = true;
+}
+forms.forEach(
+  (el, j) =>
+    (el.onclick = () => {
+      setPose(j);
+      sound(j === 2 ? 'spiral' : j ? 'boost' : 'click');
+    }),
+);
+function pickPaint(name) {
+  state.paint = paints[car] = name;
+  for (const el of all('#paints button'))
+    el.setAttribute('aria-pressed', String(el.dataset.id === name));
+  pics[car].src = photo(car, 45, name);
+  storage.set('paint-' + car, name);
+  dirty = true;
+}
+// Browse with predecoded views. Build just the last requested chassis after the rail settles.
+const rail = $('lineup'),
+  instant = $('instant'),
+  reduce = matchMedia('(prefers-reduced-motion: reduce)');
+let requestSerial = 0,
+  settleTimer = 0,
+  railFrame = 0,
+  drag = null,
+  lastScroll = -Infinity,
+  down = false;
+function centerCar(animated = false) {
+  const el = rail.querySelector('.selected');
+  if (!el || !el.offsetWidth) return;
+  const left = rail.scrollLeft,
+    diff =
+      clamp(
+        el.offsetLeft + (el.offsetWidth - rail.clientWidth) * 0.5,
+        0,
+        rail.scrollWidth - rail.clientWidth,
+      ) - left;
+  cancelAnimationFrame(railFrame);
+  if (animated !== true || reduce.matches || Math.abs(diff) < 1) {
+    rail.scrollLeft = left + diff;
+    return;
+  }
+  const begin = performance.now();
+  function tick(now) {
+    const u = clamp((now - begin) / 157, 0, 1);
+    rail.scrollLeft = left + diff * (1 - (1 - u) ** 3);
+    if (u < 1) railFrame = requestAnimationFrame(tick);
+  }
+  railFrame = requestAnimationFrame(tick);
+}
+function preview(yes) {
+  instant.hidden = !yes;
+  $('showroom').classList.toggle('preview', yes);
+  if (yes) {
+    instant.src = pics[car].src;
+    instant.style.transform = '';
+  }
+}
+function refineCar(i) {
+  const serial = ++requestSerial;
+  clearTimeout(settleTimer);
+  preview(true);
+  async function settle() {
+    if (requestSerial !== serial || stage !== 'garage' || i !== car || lite) return;
+    if (down || performance.now() - lastScroll < 105) {
+      settleTimer = setTimeout(settle, 110);
+      return;
+    }
+    try {
+      track.select(i);
+      await track.ensure(i);
+      if (requestSerial !== serial || stage !== 'garage' || i !== car || lite) return;
+      if (down || performance.now() - lastScroll < 75) {
+        settleTimer = setTimeout(settle, 95);
+        return;
+      }
+      track.show(i, state);
+      preview(false);
+      dirty = false;
+    } catch (e) {
+      if (serial !== requestSerial || stage !== 'garage') return;
+      console.warn('Compatibility view', e);
+      useLite();
+      preview(false);
+      dirty = true;
+    }
+  }
+  settleTimer = setTimeout(settle, track.models[i] ? 65 : 320);
+}
+async function choose(i, opening = false) {
+  if (busy && stage !== 'garage') return;
+  car = i;
+  const v = cars[i],
+    idx = lineup.indexOf(i);
+  if (opening) track.select?.(i);
+  state.jet = state.spiral = state.phase = 0;
+  state.paint = paints[i];
+  setPose(0);
+  $('forms').hidden = false;
+  forms[2].hidden = !v.spiral;
+  $('liftDemo').hidden = !v.lifting;
+  $('garage').classList.toggle('hasLift', !!v.lifting);
+  $('garage').classList.toggle('twoStage', !!v.spiral);
   resetView();
-  let v = cars[car];
+  put('carIndex', String(idx + 1).padStart(2, '0') + ' / ' + lineup.length);
   put('modelName', v.name);
-  put('modelTeam', v.team + '   /   NO. ' + v.no);
+  $('modelName').classList.toggle('zenith', car === 5);
+  $('modelName').classList.toggle('phoenix', car === 6);
+  put('modelTeam', v.zh || (idx >= 9 ? '原版追加車款' : v.team));
   put('modelClass', v.tag);
+  $('modelName').setAttribute('aria-label', (v.zh ? v.zh + ' ' : '') + v.name);
   all('#lineup button').forEach((e, j) => {
-    e.classList.toggle('selected', j === car);
-    e.setAttribute('aria-pressed', String(j === car));
+    e.classList.toggle('selected', j === idx);
+    e.setAttribute('aria-pressed', String(j === idx));
   });
-  const title = ['最高速度', '加速能力', '操控能力', '抓地能力', '制動能力', '升壓渦'];
+  requestAnimationFrame(() => centerCar(!opening));
+  const swatches = $('paints');
+  swatches.hidden = !v.paints;
+  swatches.replaceChildren();
+  for (const [name, label, color] of v.paints || []) {
+    const option = document.createElement('button');
+    option.textContent = label;
+    option.style.setProperty('--paint', color);
+    option.dataset.id = name;
+    option.setAttribute('aria-pressed', String(state.paint === name));
+    option.onclick = () => {
+      pickPaint(name);
+      sound('click');
+    };
+    swatches.append(option);
+  }
+  forms.forEach((el, j) => {
+    const value = speedCap(v, j);
+    el.querySelector('b').textContent = value;
+    el.setAttribute('aria-label', el.querySelector('span').textContent + ' ' + value + ' km/h');
+  });
+  const title = ['加速能力', '操控能力', '抓地能力', '制動能力'];
   $('stats').innerHTML = v.stats
+    .slice(1, 5)
     .map(
       (x, j) =>
         '<div class="stat"><span>' +
@@ -241,19 +422,91 @@ function choose(i) {
         '</b></div>',
     )
     .join('');
+  if (!lite && !opening) refineCar(i);
+  else {
+    clearTimeout(settleTimer);
+    requestSerial++;
+    preview(false);
+  }
 }
-cars.forEach((v, i) => {
+lineup.forEach((i, idx) => {
+  const v = cars[i];
   const e = document.createElement('button');
-  e.setAttribute('aria-label', v.name);
+  e.setAttribute('aria-label', (v.zh ? v.zh + '　' : '') + v.name);
+  e.title = v.zh || v.name;
+  e.dataset.model = i;
+  pics[i].alt = '';
+  pics[i].decoding = 'async';
+  pics[i].draggable = false;
+  pics[i].decode?.().catch(() => {});
   const b = document.createElement('b');
-  b.textContent = v.no;
+  b.textContent = v.badge || (v.zh ? v.name.split(' ').at(-1) : i === 1 ? 'GTR' : 'Z-7');
+  if (v.spiral) e.className = 'spiralCar';
   e.append(b, pics[i]);
   $('lineup').append(e);
   e.onclick = () => {
-    choose(i);
+    if (busy) return;
+    if (i !== car) choose(i);
+    else centerCar(true);
     sound('click');
   };
 });
+function browse(step) {
+  if (busy) return;
+  choose(lineup[(lineup.indexOf(car) + step + lineup.length) % lineup.length]);
+  sound('click');
+}
+tap('carPrev', () => browse(-1));
+tap('carNext', () => browse(1));
+// Finger panning and deceleration stay on the browser's compositor thread.
+rail.addEventListener('scroll', () => (lastScroll = performance.now()), { passive: true });
+rail.addEventListener(
+  'pointerdown',
+  (e) => {
+    if (!e.isPrimary) return;
+    down = true;
+    cancelAnimationFrame(railFrame);
+    if (e.pointerType === 'touch') return;
+    drag = { id: e.pointerId, x: e.clientX, left: rail.scrollLeft, active: false };
+  },
+  { passive: true },
+);
+rail.addEventListener(
+  'pointermove',
+  (e) => {
+    if (e.pointerId !== drag?.id) return;
+    const dx = e.clientX - drag.x;
+    if (!drag.active && Math.abs(dx) > 5) {
+      drag.active = true;
+      rail.setPointerCapture(e.pointerId);
+    }
+    if (drag.active) rail.scrollLeft = drag.left - dx;
+  },
+  { passive: true },
+);
+for (const k of ['pointerup', 'pointercancel', 'lostpointercapture'])
+  window.addEventListener(
+    k,
+    (e) => {
+      if (e.isPrimary) down = false;
+      if (e.pointerId === drag?.id) drag = null;
+    },
+    { passive: true },
+  );
+window.addEventListener('blur', () => {
+  down = false;
+  drag = null;
+});
+rail.addEventListener(
+  'wheel',
+  (e) => {
+    if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return;
+    e.preventDefault();
+    cancelAnimationFrame(railFrame);
+    rail.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 18 : 1);
+  },
+  { passive: false },
+);
 function useLite() {
   let node = document.createElement('canvas');
   node.id = 'world';
@@ -281,7 +534,7 @@ async function openGarage() {
       )
         throw Error('WebGL 2 unavailable');
       track = renderer(canvas);
-      await track.init();
+      await track.init(car);
       bindView();
     } catch (e) {
       console.warn('Using compatibility renderer', e);
@@ -289,8 +542,13 @@ async function openGarage() {
     }
   }
   show('garage');
-  choose(car);
+  await choose(car, true);
   try {
+    if (!lite && !track.models[car]) {
+      refineCar(car);
+      wait('');
+      return;
+    }
     track.show(car, state);
   } catch (e) {
     console.warn(e);
@@ -350,6 +608,97 @@ function bindView() {
     say('已自動切換至兼容畫面');
   });
 }
+
+const recordKey = (kind) => (venue.id === 'hk' ? '' : venue.id + '-') + kind;
+let firstCourse = true,
+  ordinaryLaps = 3;
+const metroLaps = { kowloon: 1, london: 1, tko: 1 };
+function chooseTrack(id) {
+  firstCourse = false;
+  if (venue.metro) metroLaps[venue.id] = laps;
+  else if (!venue.open) ordinaryLaps = laps;
+  laps = metroLaps[id] ?? ordinaryLaps;
+  selectCircuit(id);
+  for (const b of all('#courses button')) b.setAttribute('aria-pressed', String(id === b.dataset.id));
+  put('weather', venue.area + '　' + venue.tag);
+  put('courseName', venue.name);
+  put('courseLen', (L / 1000).toFixed(2));
+  $('courseName')
+    .closest('.settings')
+    .classList.toggle('cross', id === 'falls');
+  $('lapsRow').hidden = $('lengthLine').hidden = !!venue.open;
+  $('climb').hidden = !venue.open;
+  $('mapsLink').href = venue.link;
+  $('mapsLink').textContent =
+    venue.kansai || venue.data.links?.length > 1 ? '地圖 ① ↗' : 'Google 地圖 ↗';
+  if (venue.open) {
+    put('totalDistance', (L / 1000).toFixed(2));
+    const [a, b] = venue.ends || ['箱根湯本', '蘆之湖'];
+    $('climb').firstElementChild.innerHTML = a + ' <b>→</b> ' + b + '　<span>單程</span>';
+    $('elevation').setAttribute('aria-label', a + '至' + b + '的賽道高度變化');
+    const c = $('elevation').getContext('2d');
+    c.clearRect(0, 0, 640, 112);
+    c.beginPath();
+    c.moveTo(4, 108);
+    for (let s = 0; s <= L; s += 20)
+      c.lineTo(
+        4 + (s / L) * 632,
+        venue.expedition
+          ? 106 - ((point(s).y - venue.data.lo) * 72) / (venue.data.hi - venue.data.lo)
+          : 110 - point(s).y * 0.096,
+      );
+    c.lineTo(636, 108);
+    c.closePath();
+    const g = c.createLinearGradient(0, 0, 0, 110);
+    g.addColorStop(0, '#83e7eb8c');
+    g.addColorStop(1, '#3cb0b006');
+    c.fillStyle = g;
+    c.fill();
+    c.strokeStyle = '#7de2f3';
+    c.lineWidth = 3;
+    c.stroke();
+    c.font = 'bold 28px Barlow, Han';
+    c.fillStyle = '#e4faff';
+    if (venue.expedition) {
+      c.fillText('起點 ' + Math.round(point(0).y) + ' m', 8, 26);
+      c.fillText('最高 ' + venue.data.hi + ' m', 228, 26);
+      c.fillText('終點 ' + Math.round(point(L).y) + ' m', 450, 26);
+    } else {
+      c.fillText('97 m', 8, 65);
+      c.fillText('874 m', 425, 22);
+      c.fillText('735 m', 547, 89);
+    }
+  } else selectLaps(laps);
+  if (stage === 'track') course($('map'));
+}
+for (const b of all('#courses button'))
+  b.onclick = () => {
+    chooseTrack(b.dataset.id);
+    sound('click');
+  };
+function paintVista() {
+  const a = $('lakePicture'),
+    d = Math.min(2, devicePixelRatio || 1);
+  a.width = Math.floor(innerWidth * d);
+  a.height = Math.floor(innerHeight * d);
+  lakePanorama(a);
+}
+function showVista() {
+  if (venue.id !== 'hakone') return;
+  if (stage === 'race') {
+    pauseRace();
+    $('pause').hidden = true;
+  }
+  $('vista').hidden = false;
+  paintVista();
+}
+function hideVista() {
+  $('vista').hidden = true;
+  if (stage === 'race') resumeRace();
+}
+raceKey($('look'), showVista, () => stage === 'race' && !paused && !busy);
+tap('seeLake', showVista);
+tap('closeVista', hideVista);
 function selectLaps(n) {
   laps = n;
   for (let b of all('#laps button')) {
@@ -376,10 +725,31 @@ tap('toTrack', () => {
   show('track');
   sound('click');
 });
-tap('start', start);
-tap('restart', start);
-tap('again', start);
-tap('quit', openGarage);
+tap('practice', () => start(+$('practice').dataset.s));
+tap('start', () => start());
+let returnCourse = null;
+tap('speedRun', () => {
+  if (busy) return;
+  setSpin(false);
+  returnCourse = venue.id;
+  selectCircuit('sea');
+  start(null, true);
+});
+async function endSpeedRun(showPeaks = false) {
+  const data = game.speedRun.peak
+    .slice(0, game.player.car.spiral ? 3 : 2)
+    .map((v, i) => ['常規', '升壓渦', '螺旋升壓'][i] + ' ' + (v ? Math.floor(v + 1e-7) : '—'))
+    .join('　');
+  selectCircuit(returnCourse || 'hk');
+  returnCourse = null;
+  await openGarage();
+  if (showPeaks) say('實測　' + data + ' km/h', 6000);
+}
+tap('restart', () => start(game?.practice, !!game?.speedRun));
+tap('again', () => start());
+tap('quit', () =>
+  game?.speedRun ? endSpeedRun() : game?.practice != null ? show('track') : openGarage(),
+);
 tap('change', openGarage);
 function setMode(i, silent = false) {
   const m = modes[i];
@@ -395,13 +765,45 @@ function mode() {
   if (!paused && !busy && game) setMode((game.player.mode + 1) % 3);
 }
 function boost() {
-  if (!game || paused || busy || cd > 0 || game.player.boost > 0) return;
+  if (!game || paused || busy || cd > 0) return;
   const d = game.player;
-  if (!game.ignite()) banner(d.cd > 0 ? '升壓渦冷卻中' : '需達 220 km/h 才可啟動', 1);
+  if (game.ignite()) {
+    hud();
+    return;
+  }
+  if (d.queued || d.spiral) return;
+  if (d.boost) {
+    if (d.car.spiral) banner('按鍵變金色時，再按一次', 0.95);
+    return;
+  }
+  banner(d.cd > 0 ? '升壓渦冷卻中' : '需達 220 km/h 才可啟動', 1);
 }
-tap('mode', mode);
-tap('boost', boost);
-tap('pauseBtn', pauseRace);
+raceKey($('mode'), mode, driving);
+raceKey($('boost'), boost, driving);
+function liftTurn() {
+  if (!game || paused || busy || cd > 0 || game.speedRun || !game.player.car.lifting) return;
+  const d = game.player;
+  if (d.liftTime || d.liftCD > 0) return;
+  sample();
+  if (input.brake) {
+    banner('先放開煞車', 0.8);
+    return;
+  }
+  if (game.beginLift(d, input.steer || d.steer)) {
+    hud();
+    return;
+  }
+  banner(
+    d.v * 3.6 < liftMin
+      ? '時速需達 ' + liftMin + ' km/h'
+      : d.hit > 0 || d.recovery >= 0.12
+        ? '等待車身穩定'
+        : '入彎前或轉向時啟動',
+    1,
+  );
+}
+raceKey($('liftTurn'), liftTurn, driving);
+raceKey($('pauseBtn'), pauseRace, driving);
 tap('resume', resumeRace);
 const qualityName = ['畫質自動', '畫質流暢', '畫質精細'];
 function updateQuality() {
@@ -419,6 +821,7 @@ function pauseRace() {
   clearInput();
   motor(null);
   put('runTime', time(game.t));
+  $('pan').hidden = lite || !venue.hkNew;
   $('pause').hidden = false;
 }
 function resumeRace() {
@@ -430,13 +833,91 @@ function resumeRace() {
   enable(on);
   $('pause').hidden = true;
 }
+// The view has its own overlay. Pausing keeps the race clock, boost timers
+// and other drivers frozen until the driver explicitly returns to the race.
+const panorama = $('panorama');
+let dragView = null,
+  viewFrame = 0;
+function rotateView(x, y) {
+  if (!game?.pan) return;
+  game.pan.yaw += x;
+  game.pan.pitch = clamp(game.pan.pitch + y, -0.72, 1.31);
+  if (!viewFrame)
+    viewFrame = requestAnimationFrame(() => {
+      viewFrame = 0;
+      if (game?.pan) track.draw(game);
+    });
+}
+tap('pan', () => {
+  if (!paused || !venue.hkNew || lite) return;
+  $('pause').hidden = true;
+  document.querySelector('.hud').hidden = true;
+  $('fx').hidden = true;
+  panorama.hidden = false;
+  const s = game.player.s;
+  put(
+    'viewRoad',
+    street(s)[1] +
+      '　' +
+      ((venue.open ? Math.max(0, s) : ((s % L) + L) % L) / 1000).toFixed(2) +
+      ' km',
+  );
+  game.pan = { yaw: 0, pitch: 0, index: -1 };
+  track.draw(game);
+  refreshTour();
+});
+function refreshTour() {
+  const bar = $('tour'),
+    labels = game.pan.labels || [];
+  bar.hidden = !labels.length;
+  bar.replaceChildren();
+  if (bar.hidden) return;
+  ['路面', ...labels].forEach((label, i) => {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.setAttribute('aria-pressed', String(i - 1 === game.pan.index));
+    b.onclick = () => {
+      Object.assign(game.pan, { index: i - 1, yaw: 0, pitch: 0 });
+      track.draw(game);
+      refreshTour();
+    };
+    bar.append(b);
+  });
+}
+function leaveView() {
+  dragView = null;
+  panorama.hidden = true;
+  document.querySelector('.hud').hidden = false;
+  $('fx').hidden = false;
+  game.pan = null;
+  track.draw(game);
+  resumeRace();
+}
+tap('closePan', leaveView);
+panorama.addEventListener('pointerdown', (e) => {
+  if (e.target !== panorama || dragView) return;
+  panorama.setPointerCapture(e.pointerId);
+  dragView = { x: e.clientX, y: e.clientY, id: e.pointerId };
+});
+panorama.addEventListener('pointermove', (e) => {
+  if (dragView?.id !== e.pointerId) return;
+  const scale = 1.81 / Math.max(1, panorama.clientHeight);
+  rotateView((dragView.x - e.clientX) * scale, (e.clientY - dragView.y) * scale);
+  dragView.x = e.clientX;
+  dragView.y = e.clientY;
+});
+panorama.addEventListener('lostpointercapture', (e) => {
+  if (e.pointerId === dragView?.id) dragView = null;
+});
 window.addEventListener('blur', pauseRace);
+window.addEventListener('pagehide', pauseRace);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) pauseRace();
 });
 const pad = $('joystick'),
   pin = $('thumb');
 let joystickID = null;
+const pedals = { gas: new Set(), brake: new Set() };
 function clearInput() {
   keys.clear();
   viewPts.clear();
@@ -444,7 +925,10 @@ function clearInput() {
   joystickID = null;
   pin.style.transform = '';
   pointer.gas = pointer.brake = false;
-  for (let k of ['gas', 'brake']) $(k).classList.remove('held');
+  for (let k of ['gas', 'brake']) {
+    pedals[k].clear();
+    $(k).classList.remove('held');
+  }
   input.steer = 0;
   input.throttle = input.brake = false;
 }
@@ -455,7 +939,8 @@ function setAxis(e) {
   pin.style.transform = 'translateX(' + pointer.steer * 64 + '%)';
 }
 pad.onpointerdown = (e) => {
-  if (joystickID != null) return;
+  if (!driving() || joystickID != null) return;
+  e.preventDefault();
   joystickID = e.pointerId;
   pad.setPointerCapture(joystickID);
   setAxis(e);
@@ -474,15 +959,18 @@ for (let event of ['pointerup', 'pointercancel', 'lostpointercapture'])
 for (let key of ['gas', 'brake']) {
   let el = $(key);
   el.onpointerdown = (e) => {
+    if (!driving()) return;
     el.setPointerCapture(e.pointerId);
+    pedals[key].add(e.pointerId);
     pointer[key] = true;
     el.classList.add('held');
     e.preventDefault();
   };
   for (let ev of ['pointerup', 'pointercancel', 'lostpointercapture'])
-    el.addEventListener(ev, () => {
-      pointer[key] = false;
-      el.classList.remove('held');
+    el.addEventListener(ev, (e) => {
+      pedals[key].delete(e.pointerId);
+      pointer[key] = pedals[key].size > 0;
+      el.classList.toggle('held', pointer[key]);
     });
 }
 $('ui').addEventListener('contextmenu', (e) => {
@@ -490,13 +978,38 @@ $('ui').addEventListener('contextmenu', (e) => {
 });
 window.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || busy) return;
+  if (!panorama.hidden) {
+    if (e.code === 'Escape' || e.code === 'KeyP') {
+      e.preventDefault();
+      if (!e.repeat) leaveView();
+      return;
+    }
+    if (e.code.startsWith('Arrow')) {
+      e.preventDefault();
+      rotateView(
+        0.12 * ((e.code === 'ArrowRight') - (e.code === 'ArrowLeft')),
+        0.085 * ((e.code === 'ArrowUp') - (e.code === 'ArrowDown')),
+      );
+    }
+    return;
+  }
+  if (!$('vista').hidden) {
+    if (e.code === 'Escape') hideVista();
+    return;
+  }
   const k = e.code;
   if (!$('manual').hidden) {
     if (k === 'Escape') $('manual').hidden = true;
     return;
   }
+  if (stage === 'garage' && k === 'KeyH' && cars[car].lifting) {
+    e.preventDefault();
+    if (!e.repeat) demo();
+    return;
+  }
   if (stage === 'garage' && k.startsWith('Arrow')) {
-    if (!e.repeat) choose(car + (['ArrowLeft', 'ArrowDown'].includes(k) ? -1 : 1));
+    e.preventDefault();
+    if (!e.repeat) browse(['ArrowLeft', 'ArrowDown'].includes(k) ? -1 : 1);
     return;
   }
   if (stage !== 'race') return;
@@ -514,6 +1027,7 @@ window.addEventListener('keydown', (e) => {
       'Escape',
       'Space',
       'KeyM',
+      'KeyH',
       'Digit1',
       'Digit2',
       'Digit3',
@@ -531,6 +1045,7 @@ window.addEventListener('keydown', (e) => {
   keys.add(k);
   if (k === 'Space') boost();
   if (k === 'KeyM') mode();
+  if (k === 'KeyH') liftTurn();
   if (k.startsWith('Digit')) setMode(Number(k.at(-1)) - 1);
 });
 window.addEventListener('keyup', (e) => keys.delete(e.code));
@@ -543,24 +1058,37 @@ function sample() {
   $('brake').classList.toggle('held', input.brake);
   if (joystickID === null) pin.style.transform = 'translateX(' + input.steer * 64 + '%)';
 }
-async function start() {
+async function start(practice = null, trial = false) {
   if (busy) return;
   enable(on);
   sound('click');
-  wait('準備香港島北賽道');
+  wait(trial ? '極速試車　2.88 km 單人直路' : '準備' + venue.name);
   paused = false;
   show('race');
   $('count').textContent = '';
   banner('', 0);
-  game = new Race(pilot, car, laps, assist);
+  game = new Race(pilot, car, venue.open || practice !== null ? 1 : laps, assist);
+  game.player.paint = paints[car];
+  if (trial) game.startSpeedRun();
+  $('liftTurn').hidden = trial || !game.player.car.lifting;
+  $('race').classList.toggle('sunHUD', !$('liftTurn').hidden);
+  put('rankLabel', trial ? '極速' : '排名');
+  put('rankOf', trial ? 'km/h' : '/6');
+  put('bestType', trial ? 'LIMIT' : 'BEST');
+  game.practice = practice;
+  if (practice !== null) for (const d of game.all) d.s += practice;
+  put('quit', practice !== null ? '返回賽道選單' : '返回車房');
   setMode(0, true);
   cd = 3;
   prevCount = 0;
   accum = 0;
-  best = Number(storage.get('lap-' + car + '-' + assist, 'Infinity'));
+  best = Number(storage.get(recordKey('lap-') + car + '-' + assist, 'Infinity'));
   if (!best) best = Infinity;
-  put('outOf', '/' + laps);
-  put('best', time(best));
+  put('lapTitle', trial ? '試車' : practice !== null ? '試跑' : venue.open ? '進度' : '圈數');
+  put('outOf', trial ? '%' : practice !== null || venue.open ? '%' : '/' + laps);
+  $('look').hidden = true;
+  $('seeLake').hidden = venue.id !== 'hakone';
+  put('best', time(practice !== null ? Infinity : best));
   hud();
   await nextFrame();
   try {
@@ -582,27 +1110,61 @@ function hud() {
   let d = game.player,
     km = d.v * 3.6,
     [gear, rpm] = drivetrain(d.v),
-    turn = bend(d.s);
-  put('speed', Math.floor(km));
+    turn = bend(d.s, game.assist ? d : null);
+  put('speed', Math.floor(km + 1e-7));
+  if (game.speedRun) put('best', activeCap(d) + ' km/h');
   put('gear', gear);
   put('rpm', rpm + ' RPM');
   $('revs').style.width = rpm / 154 + '%';
   put('timer', time(game.t));
-  put('lap', d.lap);
-  put('position', d.rank);
-  put('roadName', street(d.s)[1]);
+  put(
+    'lap',
+    game.speedRun
+      ? clamp(
+          Math.floor((100 * (d.s - game.speedRun.start)) / (game.speedRun.end - game.speedRun.start)),
+          0,
+          100,
+        )
+      : game.practice != null
+        ? clamp(Math.floor((100 * (d.s - game.practice + 40)) / (L - game.practice + 40)), 0, 100)
+        : venue.open
+          ? clamp(Math.floor((d.s / L) * 100), 0, 100)
+          : d.lap,
+  );
+  $('look').hidden = !(
+    venue.id === 'hakone' &&
+    d.s > L - 460 &&
+    venue.data.sight.some((q) => Math.abs(q - d.s) < 1.3)
+  );
+  put('position', game.speedRun ? Math.floor(d.max + 1e-7) : d.rank);
+  put(
+    'roadName',
+    game.speedRun
+      ? '屯門赤鱲角隧道　' + Math.max(0, Math.ceil(game.speedRun.end - d.s)) + ' m'
+      : street(d.s)[1] + (venue.open ? '　' + Math.round(point(d.s).y) + ' m' : ''),
+  );
   let dist = Math.max(0, Math.ceil(turn.length / 5) * 5),
-    showTurn = dist < Math.max(120, d.v * 3.15);
+    showTurn = !game.speedRun && dist < Math.max(120, d.v * 3.15);
   put(
     'turn',
-    showTurn
-      ? (turn.k > 0 ? '→ 右' : '← 左') +
+    game.speedRun
+      ? d.boost || d.spiral
+        ? ''
+        : d.link
+          ? '可接續螺旋升壓'
+          : game.boosts
+            ? ''
+            : d.v * 3.6 >= d.car.v - 0.001
+              ? '已達常規極速　按升壓渦'
+              : '按住油門，先達常規極速'
+      : showTurn
+        ? (turn.k > 0 ? '→ 右' : '← 左') +
           '彎  ' +
           dist +
           ' m  ·  ' +
           Math.round(turn.limit * 3.6) +
           ' km/h'
-      : '',
+        : '',
   );
   $('turn').classList.toggle('warning', showTurn && d.v > turn.limit * 1.08);
   put(
@@ -612,34 +1174,93 @@ function hud() {
         ? '煞車'
         : '輔助減速'
       : d.boost > 0
-        ? '升壓渦'
-        : d.draft
-          ? '尾流'
-          : d.slip > 0.44
-            ? '側滑'
-            : '',
+        ? d.queued
+          ? '已預備'
+          : '升壓渦'
+        : d.spiral
+          ? '螺旋升壓'
+          : d.link
+            ? '可接力'
+            : d.draft
+              ? '尾流'
+              : d.slip > 0.44
+                ? '側滑'
+                : '',
   );
-  let b = $('boost');
-  b.className = d.boost > 0 ? 'active' : game.canBoost() ? 'ready' : 'standby';
-  put(
-    'boostLabel',
-    d.boost > 0
-      ? d.boost.toFixed(1) + ' S'
-      : d.cd > 0
-        ? Math.ceil(d.cd) + ' S'
-        : game.canBoost()
-          ? 'BOOST'
-          : threshold + ' KM/H',
-  );
-  $('boostLine').style.width =
-    100 *
-      clamp(
-        d.boost > 0 ? d.boost / d.car.life : d.cd > 0 ? 1 - d.cd / cooldown : km / threshold,
-        0,
-        1,
-      ) +
-    '%';
-  $('fx').style.opacity = d.ext;
+  const b = $('boost'),
+    link = game.canSpiral(),
+    ready = game.canBoost();
+  let cls = 'standby',
+    title = '升壓渦',
+    label = threshold + ' KM/H',
+    frac = km / threshold;
+  const seconds = (x) => (Math.ceil(x * 10 - 1e-8) / 10).toFixed(1) + ' S';
+  if (!$('liftTurn').hidden) {
+    const btn = $('liftTurn');
+    let text = '凌空過彎',
+      hint = liftMin + ' KM/H',
+      fill = km / liftMin,
+      status = 'wait';
+    if (d.liftTime) {
+      status = d.liftState;
+      text =
+        status === 'lock'
+          ? '風扇吸附'
+          : status === 'land'
+            ? '準備着地'
+            : d.bank < 0
+              ? '凌空左彎'
+              : '凌空右彎';
+      hint = seconds(d.liftTime);
+      fill = d.liftTime / liftDuration;
+    } else if (d.liftCD > 0) {
+      text = '冷卻中';
+      hint = seconds(d.liftCD);
+      fill = 1 - d.liftCD / liftRecovery;
+    } else if (game.canLift()) {
+      status = 'ready';
+      hint = game.assist ? '自動 / H' : '手動 / H';
+    } else if (km >= liftMin) hint = '回穩中';
+    if (btn.dataset.stage !== status) btn.dataset.stage = status;
+    put('liftTitle', text);
+    put('liftStatus', hint);
+    $('liftLine').style.width = 100 * clamp(fill, 0, 1) + '%';
+  }
+  if (d.spiral) {
+    cls = 'spiralling';
+    title = '螺旋升壓';
+    label = seconds(d.spiral);
+    frac = d.spiral / d.car.spiral.life;
+  } else if (d.queued) {
+    cls = 'queued';
+    title = '已預備';
+    label = seconds(d.boost);
+    frac = d.boost / queueTime;
+  } else if (link) {
+    cls = 'link';
+    title = '螺旋升壓';
+    label = (d.link ? '啟動 ' : '再按 ') + seconds(d.boost || d.link);
+    frac = d.link ? d.link / linkTime : d.boost / queueTime;
+  } else if (d.boost) {
+    cls = 'active';
+    label = seconds(d.boost);
+    frac = d.boost / d.car.life;
+  } else if (d.cd > 0) {
+    frac = 1 - d.cd / cooldown;
+    label = Math.ceil(d.cd) + ' S';
+  } else if (ready) {
+    cls = 'ready';
+    label = 'BOOST';
+  }
+  if (b.className !== cls) b.className = cls;
+  put('boostTitle', title);
+  put('boostLabel', label);
+  $('boostLine').style.width = 100 * clamp(frac, 0, 1) + '%';
+  $('fx').style.opacity = d.flame;
+  $('fx').classList.toggle('spiral', !!d.spiral);
+  $('fx').classList.toggle('ogre', d.model === 4);
+  $('fx').classList.toggle('phoenix', d.model === 6);
+  $('speedo').classList.toggle('overdrive', !!d.spiral);
   $('fx').classList.toggle('hit', d.flash > 0.115);
   miniMap($('mini'), game);
 }
@@ -649,13 +1270,64 @@ function animate(now) {
   const raw = Math.max(0, (now - last) * 0.001);
   last = now;
   if (stage === 'garage') {
-    if (spin && $('manual').hidden) {
+    if (demoTime && $('manual').hidden && $('screenHelp').hidden && instant.hidden) {
+      const seconds = Math.min(0.09, raw),
+        age = liftDuration - demoTime;
+      const ease = (x) => {
+        x = clamp(x, 0, 1);
+        return x * x * (3 - 2 * x);
+      };
+      const next = ease((age - 0.29) / 0.4) * ease(demoTime / 0.47);
+      if (next > 0 && !state.lift) sound('lift');
+      state.suction = age < 0.29 ? Math.sin((Math.PI * age) / 0.29) : 0;
+      state.lift = next;
+      state.bank = demoDir * ease(age / 0.34);
+      state.fanPhase += seconds * 51;
+      put(
+        'liftDemoLabel',
+        age < 0.29
+          ? '風扇吸附'
+          : demoTime <= 0.47
+            ? '準備着地'
+            : demoDir > 0
+              ? '凌空右彎'
+              : '凌空左彎',
+      );
+      demoTime -= seconds;
+      if (demoTime <= 0) endDemo();
+      dirty = true;
+    }
+    const cur = state.jet + state.spiral;
+    if (cur !== state.pose) {
+      const speed = cur < state.pose ? (cur < 1 ? 1 : 1.7) : 1.65;
+      const amount = Math.min(0.12, raw) * speed;
+      const u =
+        cur < state.pose ? Math.min(state.pose, cur + amount) : Math.max(state.pose, cur - amount);
+      state.jet = Math.min(1, u);
+      state.spiral = Math.max(0, u - 1);
+      dirty = true;
+    }
+    if (
+      car >= 5 &&
+      state.spiral > 0 &&
+      !lite &&
+      !matchMedia('(prefers-reduced-motion: reduce)').matches &&
+      $('manual').hidden &&
+      $('screenHelp').hidden
+    ) {
+      state.phase += Math.min(0.1, raw) * 4.8;
+      dirty = true;
+    }
+    if (spin && $('manual').hidden && $('screenHelp').hidden) {
       state.az += Math.min(0.1, raw) * 28;
       dirty = true;
     }
     if (dirty) {
       dirty = false;
-      track.show(car, state);
+      if (!instant.hidden && !lite) {
+        instant.src = photo(car, state.az, state.paint);
+        instant.style.transform = 'scale(' + state.zoom + ')';
+      } else if (lite || track.models[car]) track.show(car, state);
     }
     return;
   }
@@ -687,12 +1359,15 @@ function animate(now) {
   }
   let d = game.player;
   for (let e of game.events) {
-    sound(e);
-    if (e === 'lap') {
+    if (e !== 'interrupted') sound(e);
+    if (e === 'armed') banner('已預備螺旋升壓', 0.85);
+    if (e === 'spiral') banner('螺旋升壓', 0.96);
+    if (e === 'interrupted') banner('撞擊中止升壓', 0.9);
+    if (e === 'lap' && game.practice == null) {
       let t = d.laps.at(-1);
       if (t < best) {
         best = t;
-        storage.set('lap-' + car + '-' + assist, t);
+        storage.set(recordKey('lap-') + car + '-' + assist, t);
         put('best', time(t));
       }
       banner('第 ' + (d.lap - 1) + ' 圈  ' + time(t), 2);
@@ -719,31 +1394,47 @@ function animate(now) {
   hud();
   motor(d, input.throttle);
 }
-window.addEventListener('resize', () => {
+fitScreen(() => {
   dirty = true;
   if (stage === 'track') course($('map'));
+  if (stage === 'garage') requestAnimationFrame(centerCar);
+  if (!$('vista').hidden) paintVista();
   if (stage === 'race' && paused) track.draw(game);
 });
 requestAnimationFrame(animate);
 function finish() {
+  if (game.speedRun) {
+    sound('finish');
+    endSpeedRun(true);
+    return;
+  }
+  if (game.practice != null) {
+    show('track');
+    sound('finish');
+    say('試跑完成　' + time(game.t) + '　不計入圈速');
+    return;
+  }
   const d = game.player,
     rank = d.rank,
     fast = Math.min(...d.laps),
-    carName = cars[car].name;
-  if (fast < best) storage.set('lap-' + car + '-' + assist, fast);
-  const k = 'total-' + car + '-' + laps + '-' + assist,
+    carName = (d.car.zh ? d.car.zh + ' / ' : '') + d.car.name;
+  if (fast < best) storage.set(recordKey('lap-') + car + '-' + assist, fast);
+  const k = recordKey('total-') + car + '-' + game.count + '-' + assist,
     record = Number(storage.get(k, 'Infinity'));
   if (d.end < record) storage.set(k, d.end);
   show('results');
   sound('finish');
-  put('byline', d.end < record ? 'PERSONAL BEST' : 'HONG KONG  /  ' + laps + ' LAPS');
+  put(
+    'byline',
+    d.end < record ? 'PERSONAL BEST' : venue.en + '  /  ' + (venue.open ? 'STAGE' : laps + ' LAPS'),
+  );
   put('finalRank', 'P' + rank);
   put('playerName', pilot);
   $('endCar').src = pics[car].src;
   const stats = [
     ['總時間', time(d.end)],
-    ['最快圈速', time(fast)],
-    ['極速 km/h', Math.floor(d.max)],
+    venue.open ? ['最高海拔', (venue.data.hi ?? 874) + ' m'] : ['最快圈速', time(fast)],
+    ['極速 km/h', Math.floor(d.max + 1e-7)],
   ];
   $('summary').innerHTML = stats.map(([l, v]) => '<div>' + l + '<b>' + v + '</b></div>').join('');
   $('standing').replaceChildren();
@@ -757,15 +1448,17 @@ function finish() {
     b.textContent = a.rank;
     s.textContent = a.name;
     small.textContent = a.car.name;
-    tm.textContent = a.end !== null ? time(a.end) : '−' + Math.ceil(L * laps - a.s) + ' m';
+    tm.textContent = a.end !== null ? time(a.end) : '−' + Math.ceil(L * game.count - a.s) + ' m';
     s.append(small);
     el.append(b, s, tm);
     $('standing').append(el);
   }
   sharedText =
-    '《高智能方程式Geo》香港島北街道賽道 · ' +
-    laps +
-    ' 圈\n' +
+    '《高智能方程式Geo》' +
+    venue.name +
+    ' · ' +
+    (venue.open ? '單程' : laps + ' 圈') +
+    '\n' +
     pilot +
     ' ｜ ' +
     carName +
@@ -773,6 +1466,8 @@ function finish() {
     rank +
     ' 名 / 6\n' +
     stats.map(([l, v]) => l + ' ' + v).join('　') +
+    (game.spirals ? '\n螺旋升壓 ' + game.spirals + ' 次' : '') +
+    (game.lifts ? '\n凌空過彎 ' + game.lifts + ' 次' : '') +
     (location.protocol === 'https:' ? '\n' + location.href.split('#')[0] : '');
   savedCard = makeCard(d, fast, rank);
 }
@@ -783,7 +1478,7 @@ function makeCard(d, fast, rank) {
   const c = a.getContext('2d');
   c.fillStyle = '#071529';
   c.fillRect(0, 0, a.width, a.height);
-  if (coverArt.complete && coverArt.width) {
+  if (venue.id === 'hk' && coverArt.complete && coverArt.width) {
     c.drawImage(coverArt, -160, 0, 1600, 763);
     let back = c.createLinearGradient(0, 0, 0, 790);
     back.addColorStop(0, '#07112466');
@@ -793,6 +1488,32 @@ function makeCard(d, fast, rank) {
     c.fillStyle = back;
     c.fillRect(0, 0, a.width, a.height);
   }
+  if (venue.id !== 'hk') {
+    if (venue.id === 'hakone') lakePanorama(a);
+    else {
+      let g = c.createLinearGradient(0, 0, 1370, 760);
+      g.addColorStop(0, '#16356a');
+      g.addColorStop(1, '#611543');
+      c.fillStyle = g;
+      c.fillRect(0, 0, 1440, 810);
+    }
+    c.fillStyle = '#041326be';
+    c.fillRect(0, 0, 1440, 810);
+    const path = venue.data.center,
+      xs = path.map((q) => q[0]),
+      zs = path.map((q) => q[1]),
+      left = Math.min(...xs),
+      right = Math.max(...xs),
+      top = Math.min(...zs),
+      bottom = Math.max(...zs);
+    c.beginPath();
+    for (const [x, z] of path)
+      c.lineTo(730 + (540 * (x - left)) / (right - left), 35 + (465 * (z - top)) / (bottom - top));
+    if (!venue.open) c.closePath();
+    c.strokeStyle = '#85aff279';
+    c.lineWidth = 6;
+    c.stroke();
+  }
   function write(text, x, y, size, color = 'white', face = 'Han', width = 1200) {
     c.font = 'bold ' + size + 'px ' + face + ', Han, sans-serif';
     c.fillStyle = color;
@@ -800,17 +1521,18 @@ function makeCard(d, fast, rank) {
   }
   write('高智能方程式', 75, 102, 50);
   write('GEO', 397, 102, 53, '#ff6124', 'Race');
-  write('香港島北街道賽道   /   ' + laps + ' 圈', 75, 166, 32, '#deedff');
+  write(venue.name + '   /   ' + (venue.open ? '單程' : laps + ' 圈'), 75, 166, 32, '#deedff');
   write('P' + rank, 65, 409, 230, '#ff6023', 'Dash');
   write(pilot, 79, 507, 58, '#f7fbff', 'Han', 500);
-  write(d.car.name.toUpperCase(), 81, 563, 43, '#afdbfa', 'Barlow');
+  write(d.car.zh ? d.car.name : d.car.name.toUpperCase(), 81, 563, 43, '#afdbfa', 'Barlow', 510);
+  if (game.lifts) write('凌空過彎  ' + game.lifts + ' 次', 83, 601, 23, '#ffc460', 'Han', 490);
   if (pics[car].complete) c.drawImage(pics[car], 605, 83, 768, 498);
   c.fillStyle = '#8eb8dc70';
   c.fillRect(80, 619, 1280, 2);
   [
     ['總時間', time(d.end)],
-    ['最快圈速', time(fast)],
-    ['極速', Math.floor(d.max) + ' KM/H'],
+    venue.open ? ['最高海拔', (venue.data.hi ?? 874) + ' m'] : ['最快圈速', time(fast)],
+    ['極速', Math.floor(d.max + 1e-7) + ' KM/H'],
   ].forEach(([k, v], i) => {
     let x = [81, 520, 978][i];
     write(k, x, 675, 28, '#abc5db');
@@ -853,7 +1575,7 @@ tap('card', async () => {
   const url = URL.createObjectURL(await savedCard),
     a = document.createElement('a');
   a.href = url;
-  a.download = 'Formula-Geo-HK-' + laps + 'L-P' + game.player.rank + '.png';
+  a.download = 'Formula-Geo-' + venue.id + '-' + game.count + 'L-P' + game.player.rank + '.png';
   document.body.append(a);
   a.click();
   a.remove();

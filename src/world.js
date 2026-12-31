@@ -27,7 +27,7 @@ export function canvasTex(w, h, fn) {
   m.wrapS = m.wrapT = T.RepeatWrapping;
   return m;
 }
-class Batch {
+export class Batch {
   constructor() {
     this.p = [];
     this.c = [];
@@ -79,7 +79,7 @@ export async function loadTextures() {
   }
   return { sky, faces };
 }
-function textureBank(faces) {
+export function textureBank(faces) {
   const walls = Array.from({ length: 8 }, (_, j) =>
     mat({
       map: canvasTex(256, 512, (c, w, h) => {
