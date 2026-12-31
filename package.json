@@ -1,11 +1,11 @@
 {
   "name": "formula-geo-hk",
-  "version": "1.0.0",
+  "version": "1.9.0",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node test.mjs"
+    "test": "node test-sun.mjs && node test-lift.mjs && node test.mjs"
   },
   "dependencies": {
     "three": "0.177.0"
