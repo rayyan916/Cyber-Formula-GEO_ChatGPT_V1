@@ -1,6 +1,6 @@
 import * as T from 'three';
 // Remove zero area cap triangles. Refine only the wide faces for soft per-vertex shading.
-export function prepareGeometry(geo, m) {
+export function prepareGeometry(geo, m, depthLimit = 4) {
   const { position: P, normal: N, uv: U } = geo.attributes;
   let pos = [],
     norm = [],
@@ -27,7 +27,7 @@ export function prepareGeometry(geo, m) {
       if (a2 < 0.000018 || Math.min(ab, bc, ca) < 0.00024 || m.map || m.transparent) depth = 10;
     }
     const large = Math.max(ab, bc, ca);
-    if (large > 0.147 * 0.147 && depth < 4) {
+    if (large > 0.147 * 0.147 && depth < depthLimit) {
       if (bc === large) [a, b, c] = [b, c, a];
       else if (ca === large) [a, b, c] = [c, a, b];
       let mid = a.map((v, i) => (v + b[i]) * 0.5);
